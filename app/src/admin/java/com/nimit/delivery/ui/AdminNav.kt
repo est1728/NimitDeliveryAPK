@@ -78,6 +78,7 @@ fun AdminHome(s: AdminSession, onLogout: () -> Unit) {
     var sidePage by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
     var shopEnter by remember { mutableStateOf<String?>(null) }
+    var riderEnter by remember { mutableStateOf<String?>(null) }
     var editId by remember { mutableStateOf<String?>(null) }
     val store = remember(s.franchiseId) { AdminOrdersStore(s) }
     var showBattery by remember { mutableStateOf(false) }
@@ -107,7 +108,11 @@ fun AdminHome(s: AdminSession, onLogout: () -> Unit) {
     val oid = openId
     val eid = editId
     val shopIn = shopEnter
-    if (shopIn != null) {
+    val riderIn = riderEnter
+    if (riderIn != null) {
+        BackHandler { riderEnter = null }
+        Box(Modifier.fillMaxSize().statusBarsPadding()) { RiderEmbed(riderId = riderIn, onExit = { riderEnter = null }) }
+    } else if (shopIn != null) {
         Box(Modifier.fillMaxSize().statusBarsPadding()) { ShopNav(embedShopId = shopIn, onExit = { shopEnter = null }) }
     } else if (creating) {
         BackHandler { creating = false }
@@ -144,7 +149,7 @@ fun AdminHome(s: AdminSession, onLogout: () -> Unit) {
                     )
                 } else {
                     Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) {
-                        if (tab == 5) AdminSettingsPanel() else if (tab == 1) AdminHistoryPage(store, onOpen = { openId = it }, onRecalled = { tab = 0 }) else if (tab == 2) AdminShopsPage(store, s.franchiseId, onEnterShop = { shopEnter = it }) else if (tab == 3) AdminRidersPage() else Text("หน้า" + AdminMenu[tab] + "อยู่ระหว่างพัฒนา", fontSize = 13.sp, color = C.Subtext)
+                        if (tab == 5) AdminSettingsPanel(s.franchiseId) else if (tab == 1) AdminHistoryPage(store, onOpen = { openId = it }, onRecalled = { tab = 0 }) else if (tab == 2) AdminShopsPage(store, s.franchiseId, onEnterShop = { shopEnter = it }) else if (tab == 3) AdminRidersPage(onEnterRider = { riderEnter = it }) else if (tab == 4) AdminCustomersPage(s.franchiseId) else Text("หน้า" + AdminMenu[tab] + "อยู่ระหว่างพัฒนา", fontSize = 13.sp, color = C.Subtext)
                     }
                 }
             }
@@ -169,7 +174,7 @@ fun AdminHome(s: AdminSession, onLogout: () -> Unit) {
         visible = showSidebar,
         s = s,
         onClose = { showSidebar = false },
-        onHistory = { showSidebar = false; adminOpenWeb(ctx, "history.html") },
+        onHistory = { showSidebar = false; tab = 1 },
         onAds = { showSidebar = false; sidePage = "ads" },
         onFlash = { showSidebar = false; sidePage = "flash" },
         onCoupon = { showSidebar = false; sidePage = "coupon" },

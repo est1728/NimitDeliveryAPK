@@ -343,12 +343,13 @@ class AdminAlertService : Service() {
 
 /** หน้า "ตั้งค่า": ตัวตั้งค่าเสียงแจ้งเตือน */
 @Composable
-fun AdminSettingsPanel() {
+fun AdminSettingsPanel(zoneId: String = "") {
     Column(Modifier.fillMaxSize().background(C.Gray).verticalScroll(rememberScrollState())) {
         Text("ตั้งค่า", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = C.Text, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp))
         Column(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(Color.White)) {
             AdminVolumeControl()
         }
+        if (zoneId.isNotEmpty()) AdminZoneCloseCard(zoneId)
     }
 }
 

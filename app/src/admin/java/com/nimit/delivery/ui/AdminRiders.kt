@@ -95,7 +95,7 @@ private fun rMoney(d: Double): String {
 }
 
 @Composable
-fun AdminRidersPage() {
+fun AdminRidersPage(onEnterRider: (String) -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var riders by remember { mutableStateOf<List<AdminRiderFull>?>(null) }
@@ -166,7 +166,8 @@ fun AdminRidersPage() {
                         },
                         onTopup = { topupFor = r; topupAmt = "" },
                         onEdit = { editing = r; fName = r.name; fPhone = r.s("phone"); fPlate = r.s("plate"); fSlug = r.s("slug"); showForm = true },
-                        onDelete = { deleteFor = r }
+                        onDelete = { deleteFor = r },
+                        onEnter = { onEnterRider(r.id) }
                     )
                 }
             }
@@ -272,10 +273,9 @@ fun AdminRidersPage() {
 @Composable
 private fun RiderCard(
     r: AdminRiderFull, online: Boolean,
-    onToggle: () -> Unit, onTopup: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit
+    onToggle: () -> Unit, onTopup: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onEnter: () -> Unit
 ) {
     val ctx = LocalContext.current
-    val link: String = RWEB_BASE + "/rider.html?id=" + r.slug
     val plate: String = r.s("plate")
     val phoneLine: String = r.s("phone") + (if (plate.isNotEmpty()) " · " + plate else "")
     val shiftIn: String = r.s("shiftIn")
@@ -285,7 +285,7 @@ private fun RiderCard(
         Modifier.fillMaxWidth().alpha(if (r.active) 1f else 0.55f).clip(RoundedCornerShape(22.dp)).background(Color.White)
             .border(BorderStroke(1.5.dp, RBorder), RoundedCornerShape(22.dp))
     ) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.fillMaxWidth().clickable { onEnter() }.padding(16.dp), verticalAlignment = Alignment.Top) {
             Box(
                 Modifier.size(60.dp).clip(CircleShape).background(Brush.linearGradient(listOf(C.Primary, Color(0xFF1565C0)))),
                 contentAlignment = Alignment.Center
@@ -325,11 +325,8 @@ private fun RiderCard(
                 ) { Icon(AdminIcEdit, null, tint = RGreen, modifier = Modifier.size(24.dp)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = DpOffset(0.dp, (-260).dp)) {
                     DropdownMenuItem(
-                        text = { Text("ดูลิงก์ไรเดอร์ (เว็บ)") }, leadingIcon = { Icon(AdminIcEye, null, tint = C.Primary) },
-                        onClick = {
-                            menu = false
-                            try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } catch (e: Exception) { rToast(ctx, "เปิดลิงก์ไม่ได้") }
-                        }
+                        text = { Text("เข้าหน้าไรเดอร์") }, leadingIcon = { Icon(AdminIcEye, null, tint = C.Primary) },
+                        onClick = { menu = false; onEnter() }
                     )
                     DropdownMenuItem(
                         text = { Text("เติมเงิน") }, leadingIcon = { Icon(AdminIcWallet, null, tint = RGreen) },

@@ -56,7 +56,8 @@ android {
     // หน้าร้านค้าใช้ร่วมกัน: แอปร้านค้า + แอปแอดมิน (แอดมินเข้าร้านได้ในแอปโดยไม่ต้องล็อกอิน)
     sourceSets {
         getByName("shop") { java.srcDir("src/shopcore/java"); res.srcDir("src/shopcore/res") }
-        getByName("admin") { java.srcDir("src/shopcore/java"); res.srcDir("src/shopcore/res") }
+        getByName("admin") { java.srcDir("src/shopcore/java"); res.srcDir("src/shopcore/res"); java.srcDir("src/ridercore/java") }
+        getByName("rider") { java.srcDir("src/ridercore/java") }
     }
     lint { checkReleaseBuilds = false }
     buildFeatures { compose = true }
