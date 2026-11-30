@@ -50,7 +50,7 @@ import com.nimit.delivery.data.shopTime
 import java.util.Calendar
 import java.util.Date
 
-private val TH_MONTHS = listOf("ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค.")
+private val SHOP_TH_MONTHS = listOf("ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค.")
 private const val CHEVRON_DOWN = "M7 10l5 5 5-5z"
 private const val CHEVRON_RIGHT = "M9 18l6-6-6-6"
 
@@ -110,7 +110,7 @@ fun ShopIncomeScreen(store: ShopStore, onOpenOrder: (String) -> Unit, onBack: ()
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("วันที่", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = C.Subtext)
-                        Text("$dd ${TH_MONTHS[mm - 1]} ${yy + 543}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = C.Text)
+                        Text("$dd ${SHOP_TH_MONTHS[mm - 1]} ${yy + 543}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = C.Text)
                     }
                     PathIcon(CHEVRON_DOWN, C.Subtext, 18.dp)
                 }
@@ -202,7 +202,7 @@ private fun SummaryBox(label: String, value: String, color: Color, modifier: Mod
 private fun ShopDatePicker(d0: Int, m0: Int, y0: Int, onCancel: () -> Unit, onConfirm: (Int, Int, Int) -> Unit) {
     val thisYear = Calendar.getInstance().get(Calendar.YEAR)
     val days: List<String> = (1..31).map { it.toString() }
-    val months: List<String> = TH_MONTHS
+    val months: List<String> = SHOP_TH_MONTHS
     val years: List<Int> = (0 until 5).map { thisYear - it }
     var selD by remember { mutableIntStateOf(d0 - 1) }
     var selM by remember { mutableIntStateOf(m0 - 1) }

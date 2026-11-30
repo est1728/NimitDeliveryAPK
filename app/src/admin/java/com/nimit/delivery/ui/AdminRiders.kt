@@ -276,6 +276,7 @@ private fun RiderCard(
     onToggle: () -> Unit, onTopup: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onEnter: () -> Unit
 ) {
     val ctx = LocalContext.current
+    val link: String = RWEB_BASE + "/rider.html?id=" + r.slug
     val plate: String = r.s("plate")
     val phoneLine: String = r.s("phone") + (if (plate.isNotEmpty()) " · " + plate else "")
     val shiftIn: String = r.s("shiftIn")
