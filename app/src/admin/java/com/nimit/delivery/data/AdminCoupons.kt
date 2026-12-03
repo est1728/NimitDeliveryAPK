@@ -41,6 +41,18 @@ object AdminCouponsApi {
         db.collection("coupons").add(m).await()
     }
 
+    /** ส่งคูปองใบเดิมซ้ำ: รอบ +1 เปิดให้เก็บใหม่ได้ (คนที่เก็บ/ใช้ไปแล้วเก็บได้อีกครั้ง) พร้อมตั้งวันหมดเขตใหม่ */
+    suspend fun resend(id: String, days: Double) {
+        val ref = db.collection("coupons").document(id)
+        val cur = ref.get().await().getLong("round") ?: 1L
+        val m = HashMap<String, Any>()
+        m["round"] = cur + 1
+        m["active"] = true
+        m["endAt"] = System.currentTimeMillis() + (days * 86400000.0).toLong()
+        m["resentAt"] = FieldValue.serverTimestamp()
+        ref.update(m).await()
+    }
+
     suspend fun delete(id: String) {
         db.collection("coupons").document(id).delete().await()
     }

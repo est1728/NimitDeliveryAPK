@@ -89,6 +89,8 @@ fun AdminCouponsPage(store: AdminOrdersStore, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var deleteFor by remember { mutableStateOf<AdminCoupon?>(null) }
+    var resendFor by remember { mutableStateOf<AdminCoupon?>(null) }
+    var resendDays by remember { mutableStateOf("7") }
     var shops by remember { mutableStateOf<List<AdminShopRef>?>(null) }
     var shopMenu by remember { mutableStateOf(false) }
     var cTitle by remember { mutableStateOf("") }
@@ -171,6 +173,10 @@ fun AdminCouponsPage(store: AdminOrdersStore, onBack: () -> Unit) {
                             )
                         }
                         Spacer(Modifier.width(8.dp))
+                        Box(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFDBEAFE)).clickable { resendDays = "7"; resendFor = c }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                            Text("ส่งซ้ำ", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                        }
+                        Spacer(Modifier.width(6.dp))
                         Box(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(KRedL).clickable { deleteFor = c }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                             Text("ลบ", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = KRed)
                         }
@@ -277,6 +283,34 @@ fun AdminCouponsPage(store: AdminOrdersStore, onBack: () -> Unit) {
                 }) { Text(if (busy) "กำลังบันทึก..." else "เพิ่มคูปอง") }
             },
             dismissButton = { TextButton(onClick = { showForm = false }) { Text("ปิด") } }
+        )
+    }
+
+    // ===== ส่งซ้ำ =====
+    val rf = resendFor
+    if (rf != null) {
+        AlertDialog(
+            onDismissRequest = { resendFor = null },
+            title = { Text("ส่งคูปองนี้ซ้ำ") },
+            text = {
+                Column {
+                    Text(rf.s("title"), fontWeight = FontWeight.Bold)
+                    Text("ลูกค้าที่เก็บหรือใช้ไปแล้วจะเก็บได้อีกครั้ง เปิดให้เก็บอีกกี่วัน นับจากวันนี้?", fontSize = 12.sp, color = C.Subtext, modifier = Modifier.padding(top = 4.dp))
+                    OutlinedTextField(value = resendDays, onValueChange = { resendDays = it }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val d: Double = resendDays.trim().toDoubleOrNull() ?: 0.0
+                    if (d <= 0.0) { kToast(ctx, "จำนวนวันไม่ถูกต้อง"); return@TextButton }
+                    val id = rf.id
+                    resendFor = null
+                    scope.launch {
+                        try { AdminCouponsApi.resend(id, d); kToast(ctx, "ส่งคูปองซ้ำแล้ว") } catch (e: Exception) { kToast(ctx, "ไม่สำเร็จ") }
+                    }
+                }) { Text("ส่งซ้ำ") }
+            },
+            dismissButton = { TextButton(onClick = { resendFor = null }) { Text("ยกเลิก") } }
         )
     }
 

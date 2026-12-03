@@ -53,6 +53,9 @@ private val STUB_W = 92.dp
 private val BTN_W = 88.dp
 
 private class Cp(val id: String, val d: Doc)
+
+/** คีย์ "รหัสคูปอง#รอบ" — แอดมินกดส่งซ้ำ = รอบเพิ่ม ลูกค้าเก็บใหม่ได้ */
+private fun cpKey(id: String, d: Doc): String = id + "#" + ((d["round"] as? Number)?.toLong() ?: 1L)
 private class Loy(val shopName: String, val points: Int, val target: Int, val avatar: String)
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -75,7 +78,7 @@ fun CouponScreen(session: Session, onBack: () -> Unit, onHome: () -> Unit, onHis
             val now = System.currentTimeMillis()
             val list = db.collection("coupons").get().await().documents.map { Cp(it.id, it.data ?: emptyMap()) }
                 .filter { it.d["active"] != false && (num(it.d["endAt"]) ?: 0.0) > now }.sortedBy { num(it.d["endAt"]) ?: 0.0 }
-            if (phone.isNotEmpty()) claimed = db.collection("claimedCoupons").whereEqualTo("phone", phone).get().await().documents.mapNotNull { it.getString("couponId") }.toSet()
+            if (phone.isNotEmpty()) claimed = db.collection("claimedCoupons").whereEqualTo("phone", phone).get().await().documents.mapNotNull { x -> val cid = x.getString("couponId"); if (cid == null) null else cid + "#" + (x.getLong("round") ?: 1L) }.toSet()
             coupons = list
         } catch (e: Exception) { couponErr = e.message ?: "เกิดข้อผิดพลาด" }
     }
@@ -102,8 +105,9 @@ fun CouponScreen(session: Session, onBack: () -> Unit, onHome: () -> Unit, onHis
         claiming = id
         scope.launch {
             try {
-                Firebase.firestore.collection("claimedCoupons").add(mapOf("phone" to phone, "couponId" to id, "claimedAt" to FieldValue.serverTimestamp(), "used" to false)).await()
-                claimed = claimed + id
+                val rd: Long = (coupons?.firstOrNull { it.id == id }?.d?.get("round") as? Number)?.toLong() ?: 1L
+                Firebase.firestore.collection("claimedCoupons").add(mapOf("phone" to phone, "couponId" to id, "round" to rd, "claimedAt" to FieldValue.serverTimestamp(), "used" to false)).await()
+                claimed = claimed + (id + "#" + rd)
             } catch (e: Exception) { Toast.makeText(ctx, "เก็บคูปองไม่สำเร็จ: ${e.message}", Toast.LENGTH_LONG).show() }
             claiming = null
         }
@@ -153,10 +157,10 @@ fun CouponScreen(session: Session, onBack: () -> Unit, onHome: () -> Unit, onHis
                         list.isEmpty() -> Msg("ยังไม่มีคูปองในขณะนี้\nรอติดตามโปรโมชันเร็วๆ นี้ครับ")
                         else -> {
                             // ใบที่ยังไม่เก็บขึ้นก่อน ใบที่เก็บแล้วไปอยู่ท้ายรายการ (เรียงตามวันหมดเขตภายในกลุ่ม)
-                            val ordered = list.filter { it.id !in claimed } + list.filter { it.id in claimed }
+                            val ordered = list.filter { cpKey(it.id, it.d) !in claimed } + list.filter { cpKey(it.id, it.d) in claimed }
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(ordered, key = { it.id }) { c ->
-                                    val got = c.id in claimed
+                                    val got = cpKey(c.id, c.d) in claimed
                                     val big = when (c.d.str("type")) { "percent" -> "${fmtNum(num(c.d["value"]) ?: 0.0)}%"; "fixed" -> "฿${fmtNum(num(c.d["value"]) ?: 0.0)}"; else -> "ส่งฟรี" }
                                     val end = (num(c.d["endAt"]) ?: 0.0).toLong()
                                     val mn = num(c.d["minOrderAmount"]) ?: 0.0

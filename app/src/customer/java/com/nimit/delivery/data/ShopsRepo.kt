@@ -124,6 +124,8 @@ object ShopsRepo {
         if (!phone.isNullOrEmpty()) try {
             db.collection("claimedCoupons").whereEqualTo("phone", phone).get().await().documents.forEach { d ->
                 val cid = d.getString("couponId") ?: return@forEach
+                val rd = list.firstOrNull { it.first == cid }?.second?.lng("round") ?: 1L
+                if ((d.getLong("round") ?: 1L) != rd) return@forEach
                 val used = d.getBoolean("used") == true
                 val cur = claims[cid]
                 if (cur == null || (cur.second && !used)) claims[cid] = d.id to used
@@ -135,7 +137,7 @@ object ShopsRepo {
 
     /** เก็บคูปอง → คืน claimId (null = ไม่สำเร็จ) */
     suspend fun claimCoupon(phone: String, couponId: String): String? = try {
-        db.collection("claimedCoupons").add(mapOf("phone" to phone, "couponId" to couponId, "claimedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "used" to false)).await().id
+        db.collection("claimedCoupons").add(mapOf("phone" to phone, "couponId" to couponId, "round" to (db.collection("coupons").document(couponId).get().await().getLong("round") ?: 1L), "claimedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "used" to false)).await().id
     } catch (_: Exception) { null }
 
     suspend fun unreadNotifs(lastRead: Long): Int = try {
