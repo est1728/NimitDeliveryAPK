@@ -371,27 +371,7 @@ fun ShopsScreen(session: Session, onOpenShop: (String, String) -> Unit, onNaviga
                 blocks["slot"] = {
                 order?.let { (id, o) ->
                     hitem(hcfg, "slot") {
-                        val idx = ShopsRepo.activeStatuses.indexOf(o.str("status"))
-                        Column(
-                            Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).fillMaxWidth()
-                                .shadow(8.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
-                                .background(Brush.linearGradient(listOf(N.B700, N.B900)))
-                                .clickable { onNavigate("track/$id") }.padding(horizontal = 16.dp, vertical = 14.dp)
-                        ) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    LiveDot()
-                                    Text("#" + (o.str("orderId").ifEmpty { id.takeLast(6).uppercase() }), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                                }
-                                Text("กำลังดำเนินการ", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 9.dp, vertical = 4.dp))
-                            }
-                            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(o.str("shopName"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.weight(1f))
-                                Text(ShopsRepo.statusLabel[o.str("status")] ?: o.str("status"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            }
-                            OrderProgress(idx, ShopsRepo.activeStatuses.size)
-                        }
+                        OrderCardWeb(o) { onNavigate("track/$id") }
                     }
                 }
                 }
@@ -864,6 +844,61 @@ private fun OrderProgress(idx: Int, n: Int) {
             }.size(riderW, 24.dp).graphicsLayer { scaleX = -1f },
             contentAlignment = Alignment.Center
         ) { Text("\uD83D\uDEF5", fontSize = 20.sp) }
+    }
+}
+
+// ---------- การ์ดสถานะออเดอร์ (หน้าตาเหมือนเว็บ: มาสคอต + ชื่อสถานะ + แถบ 6 จุด + ป้ายขั้นตอน) ----------
+private val OC_STEPS = listOf("รอรับงาน", "รับงานแล้ว", "ไปที่ร้าน", "ถึงร้านแล้ว", "ไปหาลูกค้า", "สำเร็จ")
+private val OC_KEYS = listOf("pending", "accepted", "picking", "arrived", "delivering", "done")
+private val OC_MASCOT = listOf("drink", "chat", "moto", "cook", "moto", "thumb")
+private const val OC_RIDER = "M19 7c0-1.1-.9-2-2-2h-3v2h3v2.65L13.52 14H10V9H6c-2.21 0-4 1.79-4 4v3h2c0 1.66 1.34 3 3 3s3-1.34 3-3h4.48L19 10.35V7zM7 17c-.55 0-1-.45-1-1h2c0 .55-.45 1-1 1zM5 6h5v2H5zm14 7c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3zm0 4c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z"
+
+@Composable
+private fun OrderCardWeb(o: Doc, onOpen: () -> Unit) {
+    val i: Int = OC_KEYS.indexOf(o.str("status")).coerceAtLeast(0)
+    val frac: Float = i / 5f
+    var go by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { go = true }
+    val p: Float by androidx.compose.animation.core.animateFloatAsState(if (go) frac else 0f, tween(1200), label = "ocPos")
+    val oid: String = o.str("orderId")
+    val rn: String = o.str("riderName")
+    val sub: String = (if (oid.isEmpty()) "" else "#" + oid + " · ") + o.str("shopName") + (if (rn.isEmpty()) "" else " · " + rn)
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).fillMaxWidth()
+            .shadow(6.dp, shape).clip(shape).background(Color.White).border(1.dp, N.Line, shape)
+            .clickable { onOpen() }.padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage("https://nimitdelivery.vercel.app/mascot/" + OC_MASCOT[i] + ".webp", null, contentScale = ContentScale.Fit, modifier = Modifier.height(58.dp).width(58.dp))
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(ShopsRepo.statusLabel[o.str("status")] ?: o.str("status"), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = N.B900)
+                Text(sub, fontSize = 11.5.sp, color = Color(0xFF64748B), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text("›", fontSize = 18.sp, color = Color(0xFF94A3B8))
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 14.dp, start = 6.dp, end = 6.dp).height(22.dp)) {
+            val w = maxWidth
+            Box(Modifier.padding(top = 9.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFE5EAF3)))
+            Box(Modifier.padding(top = 9.dp).fillMaxWidth(p.coerceIn(0f, 1f)).height(4.dp).clip(RoundedCornerShape(4.dp)).background(Brush.horizontalGradient(listOf(N.B500, N.B700))))
+            for (k in 0..5) {
+                val done: Boolean = k <= i
+                Box(
+                    Modifier.offset(x = w * (k / 5f) - 6.dp, y = 5.dp).size(12.dp).clip(CircleShape)
+                        .background(if (done) N.B700 else Color.White).border(2.dp, if (done) N.B700 else Color(0xFFCBD5E1), CircleShape)
+                )
+            }
+            Box(
+                Modifier.offset(x = w * p - 11.dp, y = (-8).dp).size(22.dp).clip(CircleShape).background(Color.White),
+                contentAlignment = Alignment.Center
+            ) { PathIcon(OC_RIDER, N.B700, 20.dp) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            OC_STEPS.forEachIndexed { k, t ->
+                Text(t, fontSize = 9.5.sp, color = if (k == i) N.B700 else Color(0xFF64748B), fontWeight = if (k == i) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false)
+            }
+        }
     }
 }
 
