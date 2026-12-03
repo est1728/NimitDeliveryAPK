@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,45 +58,55 @@ fun AdminZoneCloseCard(zoneId: String) {
         onDispose { reg.remove() }
     }
 
-    val save = { close: Boolean ->
-        val r: String = reason.trim()
-        if (close && r.isEmpty()) {
-            Toast.makeText(ctx, "กรุณาใส่เหตุผล", Toast.LENGTH_SHORT).show()
-        } else {
-            val m: Map<String, Any> = mapOf("franchiseId" to zoneId, "appClosed" to close, "closeReason" to (if (close) r else ""), "closedAt" to FieldValue.serverTimestamp())
-            db.collection("franchiseZones").document(zoneId).set(m, SetOptions.merge())
-                .addOnSuccessListener {
-                    Toast.makeText(ctx, if (close) "ปิดแอพเขตนี้แล้ว" else "เปิดแอพเขตนี้แล้ว", Toast.LENGTH_SHORT).show()
-                    db.collection("appStatusLogs").add(mapOf("action" to (if (close) "close" else "open"), "reason" to r, "zone" to zoneId, "at" to FieldValue.serverTimestamp(), "by" to "AdminApp"))
-                    if (!close) reason = ""
-                }
-                .addOnFailureListener { e: Exception -> Toast.makeText(ctx, "ไม่สำเร็จ: " + (e.message ?: ""), Toast.LENGTH_SHORT).show() }
-        }
+    var askClose by remember { mutableStateOf(false) }
+
+    val save = { close: Boolean, r: String ->
+        val m: Map<String, Any> = mapOf("franchiseId" to zoneId, "appClosed" to close, "closeReason" to (if (close) r else ""), "closedAt" to FieldValue.serverTimestamp())
+        db.collection("franchiseZones").document(zoneId).set(m, SetOptions.merge())
+            .addOnSuccessListener {
+                Toast.makeText(ctx, if (close) "ปิดแอพเขตนี้แล้ว" else "เปิดแอพเขตนี้แล้ว", Toast.LENGTH_SHORT).show()
+                db.collection("appStatusLogs").add(mapOf("action" to (if (close) "close" else "open"), "reason" to r, "zone" to zoneId, "at" to FieldValue.serverTimestamp(), "by" to "AdminApp"))
+            }
+            .addOnFailureListener { e: Exception -> Toast.makeText(ctx, "ไม่สำเร็จ: " + (e.message ?: ""), Toast.LENGTH_SHORT).show() }
     }
 
-    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(16.dp)) {
-        Text("เปิด-ปิดแอพเขตนี้", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = C.Text)
-        Text(
-            if (closed) "ปิดอยู่" + (if (curReason.isNotEmpty()) " — " + curReason else "") else "เปิดใช้งานอยู่",
-            fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (closed) Color(0xFFDC2626) else Color(0xFF16A34A),
-            modifier = Modifier.padding(top = 4.dp)
-        )
-        OutlinedTextField(
-            value = reason, onValueChange = { reason = it },
-            placeholder = { Text("เหตุผล (ลูกค้าในเขตเห็นบนป้าย)") },
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("เปิด-ปิดแอพเขตนี้", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = C.Text)
             Text(
-                "ปิดแอพเขตนี้", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Color(0xFFDC2626)).clickable { save(true) }.padding(vertical = 12.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "เปิดแอพ", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = C.Text, textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE8ECF3)).clickable { save(false) }.padding(vertical = 12.dp)
+                if (closed) "ปิดอยู่" + (if (curReason.isNotEmpty()) " — " + curReason else "") else "เปิดใช้งานอยู่",
+                fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (closed) Color(0xFFDC2626) else Color(0xFF16A34A),
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
+        Switch(
+            checked = !closed,
+            onCheckedChange = { on: Boolean -> if (on) save(false, "") else { reason = ""; askClose = true } }
+        )
+    }
+
+    if (askClose) {
+        AlertDialog(
+            onDismissRequest = { askClose = false },
+            title = { Text("ปิดแอพเขตนี้") },
+            text = {
+                Column {
+                    Text("ลูกค้าในเขตจะเห็นเหตุผลนี้บนป้าย", fontSize = 12.sp, color = C.Subtext)
+                    OutlinedTextField(value = reason, onValueChange = { reason = it }, placeholder = { Text("เหตุผล (บังคับ)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val r: String = reason.trim()
+                    if (r.isEmpty()) { Toast.makeText(ctx, "กรุณาใส่เหตุผล", Toast.LENGTH_SHORT).show(); return@TextButton }
+                    askClose = false
+                    save(true, r)
+                }) { Text("ปิดแอพ", color = Color(0xFFDC2626)) }
+            },
+            dismissButton = { TextButton(onClick = { askClose = false }) { Text("ยกเลิก") } }
+        )
     }
 }
