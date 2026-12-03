@@ -140,7 +140,6 @@ fun ShopsScreen(session: Session, onOpenShop: (String, String) -> Unit, onNaviga
     var expandedId by remember { mutableStateOf<String?>(null) }
     var showAccounts by remember { mutableStateOf(false) }
     NotifPermissionOnce()
-    if (showAccounts) AccountDialog(session, onDismiss = { showAccounts = false }, onAdd = { showAccounts = false; session.loginReturnRoute = "shops"; onNavigate("login") }, onSwitched = { showAccounts = false; onNavigate("__reload") }, onLogout = { showAccounts = false; onLogout() })
     var filters by remember { mutableStateOf(setOf("rec")) }
     var favs by remember {
         mutableStateOf(try { JSONArray(session.favoriteShops ?: "[]").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } } catch (_: Exception) { emptySet<String>() })
@@ -305,7 +304,7 @@ fun ShopsScreen(session: Session, onOpenShop: (String, String) -> Unit, onNaviga
                     item(key = "hero") {
                         HeroCarousel(hcfg, heroSlides, loginText,
                             canAdvance = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40 },
-                            onChip = { showAccounts = true }, onMenu = { sidebar = true }, onLink = { openLink(it, "") },
+                            onChip = { if (phone.isEmpty()) { session.loginReturnRoute = "shops"; onNavigate("login") } else onNavigate("address") }, onMenu = { sidebar = true }, onLink = { openLink(it, "") },
                             onAd = { a -> if (a.str("shopId").isNotEmpty()) pick(a.str("shopId"), a.str("shopName")) else if (a.str("linkUrl").isNotEmpty()) openLink(a.str("linkUrl"), "") })
                     }
                     item(key = "pin") {
@@ -347,7 +346,7 @@ fun ShopsScreen(session: Session, onOpenShop: (String, String) -> Unit, onNaviga
                                     Row(
                                         Modifier.padding(top = 5.dp).clip(RoundedCornerShape(12.dp))
                                             .background(Color.White.copy(alpha = 0.14f))
-                                            .clickable { showAccounts = true }
+                                            .clickable { if (phone.isEmpty()) { session.loginReturnRoute = "shops"; onNavigate("login") } else onNavigate("address") }
                                             .padding(horizontal = 9.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
@@ -577,7 +576,6 @@ fun ShopsScreen(session: Session, onOpenShop: (String, String) -> Unit, onNaviga
                     SidebarNotifRow()
                     SbItem(SbI.PIN, "ที่อยู่จัดส่ง", customer.optString("address").ifEmpty { "เพิ่มที่อยู่จัดส่ง" }) { sidebar = false; onNavigate("address") }
                     SbItem(SbI.GEAR, "ตั้งค่า", "รูปแบบการ์ดร้านค้า") { sidebar = false; onNavigate("settings") }
-                    SbItem(SbI.PEOPLE, "สลับบัญชี", loginText) { sidebar = false; showAccounts = true }
                     SbItem(SbI.LOGOUT, "ออกจากระบบ", "เข้าสู่ระบบด้วยเบอร์อื่น", last = true) { sidebar = false; onLogout() }
                 }
             }
