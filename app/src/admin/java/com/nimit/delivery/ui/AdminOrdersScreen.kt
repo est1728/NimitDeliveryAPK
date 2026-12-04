@@ -88,7 +88,10 @@ fun AdminOrdersPage(
     var filter by remember { mutableStateOf("all") }
     var showStats by remember { mutableStateOf(false) }
     val scope: Set<String> = store.shopIds.value
-    val all: List<AdminOrd> = store.orders.value.filter { scope.contains(it.s("shopId")) }
+    val zones: List<String> = store.zoneIds.value
+    // ออเดอร์ของเขต = ร้านอยู่ในเขต หรือออเดอร์ถูกประทับเขตนี้ไว้ (franchiseId) กันออเดอร์หายเมื่อร้านยังไม่ผูกเขต
+    val all: List<AdminOrd> = store.orders.value.filter { scope.contains(it.s("shopId")) || (it.s("franchiseId").isNotEmpty() && zones.contains(it.s("franchiseId"))) }
+    val hiddenCount: Int = store.orders.value.size - all.size
     val list: List<AdminOrd> = if (filter == "all") all else all.filter { it.status == filter }
     val today: List<AdminOrd> = all.filter { adminIsToday(it) }
     val pend: Int = all.count { it.status == "pending" }
@@ -170,6 +173,7 @@ fun AdminOrdersPage(
                         err != null -> "โหลดไม่ได้: " + err
                         !store.ready.value -> "กำลังโหลดข้อมูลเขต..."
                         scope.isEmpty() -> "ยังไม่มีร้านค้าในเขตนี้"
+                        hiddenCount > 0 -> "ไม่มีออเดอร์ในเขตนี้ (มี " + hiddenCount + " ออเดอร์ของร้านที่ยังไม่ผูกเขต ดูได้ในเว็บแอดมิน)"
                         else -> "ไม่มีออเดอร์"
                     }
                     Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
@@ -177,7 +181,7 @@ fun AdminOrdersPage(
                     }
                 }
             }
-            items(list, key = { it.id }) { o -> AdminOrderCard(o, store.zoneLabel(o.s("shopId"))) { onOpen(o.id) } }
+            items(list, key = { it.id }) { o -> AdminOrderCard(o, store.zoneLabel(o.s("shopId"), o.s("franchiseId"))) { onOpen(o.id) } }
         }
     }
 }

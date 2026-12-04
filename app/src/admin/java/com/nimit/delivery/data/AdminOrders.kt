@@ -74,9 +74,9 @@ class AdminOrdersStore(private val session: AdminSession) {
     }
 
     /** ป้ายเขตข้างรหัสออเดอร์: แสดงเฉพาะเมื่อกลุ่มหลังบ้านมีหลายเขต; ร้านหลายเขตแสดงทุกชื่อ */
-    fun zoneLabel(shopId: String): String {
+    fun zoneLabel(shopId: String, orderFid: String = ""): String {
         if (zoneIds.value.size <= 1) return ""
-        val zs = shopZones.value[shopId] ?: return ""
+        val zs = shopZones.value[shopId] ?: (if (orderFid.isNotEmpty()) listOf(orderFid) else return "")
         val names = ArrayList<String>()
         for (z in zs) {
             if (zoneIds.value.contains(z)) {
