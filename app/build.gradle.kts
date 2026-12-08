@@ -12,7 +12,7 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "build " + (System.getenv("GITHUB_RUN_NUMBER") ?: "local")
+        versionName = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt().let { "1." + (it / 10) + "." + (it % 10) }   // เลขบิลด์ 261 -> 1.26.1 (ตรงกับหน้าดาวน์โหลดบนเว็บ)
         setProperty("archivesBaseName", "NimitDelivery")
     }
     flavorDimensions += "app"

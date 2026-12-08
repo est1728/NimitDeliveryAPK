@@ -35,6 +35,9 @@ import java.net.URL
 
 private const val RELEASES_REPO = "est1728/NimitDelivery-releases"
 
+/** เลขบิลด์ (tag/versionCode) -> เลขเวอร์ชันอ่านง่าย: 261 -> 1.26.1 (ต้องตรงกับ ver() ใน download.html) */
+fun appVersionLabel(code: Int): String = "1." + (code / 10) + "." + (code % 10)
+
 private class RemoteBuild(val code: Int, val url: String)
 
 private suspend fun fetchLatest(): RemoteBuild? = withContext(Dispatchers.IO) {
@@ -115,7 +118,7 @@ fun UpdatePrompt(appName: String = "Nimit Delivery", tagPrefix: String? = null) 
             title = { Text("มีเวอร์ชันใหม่") },
             text = {
                 Column {
-                    Text("$appName เวอร์ชัน ${r.code} พร้อมให้อัปเดตแล้ว")
+                    Text("$appName เวอร์ชัน ${appVersionLabel(r.code)} พร้อมให้อัปเดตแล้ว")
                     if (needPerm) Text("\nกรุณาอนุญาต \"ติดตั้งแอปจากแหล่งที่ไม่รู้จัก\" ให้แอปนี้ แล้วกลับมากดอัปเดตอีกครั้ง")
                     if (failed) Text("\nดาวน์โหลดไม่สำเร็จ ลองใหม่อีกครั้ง")
                     val p = progress
