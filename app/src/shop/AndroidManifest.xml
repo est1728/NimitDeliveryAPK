@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- Play Store: แอปไม่อัปเดตตัวเอง จึงถอดสิทธิ์ติดตั้งแอป (ที่ main ประกาศไว้ให้แฟลเวอร์อื่น) -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+    <!-- แจกนอก Play: แอปร้านอัปเดตตัวเองได้ จึงเก็บสิทธิ์ติดตั้งแอปจาก main ไว้
+         (ก่อนอัปโหลดขึ้น Play ต้องใส่ tools:node="remove" กลับ และเอา UpdatePrompt ออกจาก MainActivity ของ shop) -->
     <!-- แอปร้านไม่มีฟีเจอร์อัดเสียง (ที่ main ประกาศไว้ให้แชทของแฟลเวอร์อื่น) จึงถอดสิทธิ์ไมค์ออก -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

@@ -18,6 +18,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import com.nimit.delivery.ui.C
 import com.nimit.delivery.ui.ShopNav
+import com.nimit.delivery.ui.UpdatePrompt
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,6 +34,8 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize().background(Color.White)) {
                 Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(C.Primary))
                 Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { ShopNav() }
+                // ตัวอัปเดตในแอป (แจกนอก Play): เช็คแท็ก shop-build-* ที่ NimitDelivery-releases
+                UpdatePrompt(appName = "Nimit Shop", tagPrefix = "shop-build-")
             }
         }
     }
