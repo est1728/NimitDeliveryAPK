@@ -73,6 +73,8 @@ fun RiderAccountScreen(store: RiderStore, onBack: () -> Unit) {
                 InfoRow("เลขบัตรประชาชน", r["idCard"]?.toString() ?: "")
             }
             Spacer(Modifier.height(10.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White)) { ChatSoundPicker() }
+            Spacer(Modifier.height(10.dp))
             Text("ข้อมูลนี้แก้ไขได้โดยแอดมินเท่านั้น", fontSize = 12.sp, color = C.Subtext)
         }
     }

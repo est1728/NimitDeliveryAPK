@@ -185,6 +185,11 @@ fun ChatScreen(orderId: String, role: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val db = remember { Firebase.firestore }
     val myName = roleLabel(role)
+    DisposableEffect(orderId) {
+        ChatAlerts.viewingChat = orderId
+        ChatAlerts.clear(ctx, orderId)
+        onDispose { if (ChatAlerts.viewingChat == orderId) ChatAlerts.viewingChat = null }
+    }
     var title by remember { mutableStateOf("แชท") }
     var sub by remember { mutableStateOf(roleLabel(role)) }
     var msgs by remember { mutableStateOf<List<ChatMsg>>(emptyList()) }

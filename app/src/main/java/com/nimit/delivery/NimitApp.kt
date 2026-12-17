@@ -21,6 +21,8 @@ class NimitApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        com.nimit.delivery.ui.registerChatVisibility(this)
+        com.nimit.delivery.ui.registerChatVisibility(this)
         // ใช้ Firebase project เดียวกับเว็บ (nimit-delivery) -> ข้อมูลชุดเดียวกัน
         if (FirebaseApp.getApps(this).isEmpty()) {
             FirebaseApp.initializeApp(

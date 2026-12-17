@@ -73,6 +73,8 @@ fun AdminHome(s: AdminSession, onLogout: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
     var openId by remember { mutableStateOf<String?>(null) }
     var chatId by remember { mutableStateOf<String?>(null) }
+    val chatReq: String? = ChatAlerts.openRequest.value
+    LaunchedEffect(chatReq) { if (chatReq != null) { chatId = chatReq; ChatAlerts.openRequest.value = null } }
     var showMenu by remember { mutableStateOf(false) }
     var showSidebar by remember { mutableStateOf(false) }
     var sidePage by remember { mutableStateOf("") }

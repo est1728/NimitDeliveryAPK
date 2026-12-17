@@ -207,6 +207,7 @@ class AdminAlertService : Service() {
     private var store: AdminOrdersStore? = null
     private var scope: CoroutineScope? = null
     private var startedFor: String = ""
+    private var chat: ChatWatcher? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -239,6 +240,11 @@ class AdminAlertService : Service() {
             val window: Long = if (ring) 15 * 60_000L else 20_000L
             val known = HashSet<String>()
             s.start()
+            chat?.stop()
+            chat = ChatWatcher(applicationContext, "admin", R.drawable.ic_admin_notify) {
+                val shops: Set<String> = s.shopIds.value
+                s.orders.value.filter { shops.contains(it.s("shopId")) }.associate { it.id to ChatOrder(it.orderId, it.cust("name")) }
+            }.also { it.start() }
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Main)
             scope = sc
             sc.launch {
@@ -285,6 +291,7 @@ class AdminAlertService : Service() {
     }
 
     override fun onDestroy() {
+        chat?.stop(); chat = null
         store?.stop(); store = null
         scope?.cancel(); scope = null
         AdminAlert.stopLoop()
@@ -348,6 +355,7 @@ fun AdminSettingsPanel(zoneId: String = "") {
         Text("ตั้งค่า", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = C.Text, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp))
         Column(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(Color.White)) {
             AdminVolumeControl()
+            ChatSoundPicker()
         }
         if (zoneId.isNotEmpty()) AdminZoneCloseCard(zoneId)
     }

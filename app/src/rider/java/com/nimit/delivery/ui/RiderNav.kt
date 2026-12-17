@@ -2,6 +2,7 @@ package com.nimit.delivery.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -11,6 +12,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.nimit.delivery.data.ACTIVE_STATUSES
 import com.nimit.delivery.data.Ord
 import com.nimit.delivery.data.RiderInfo
 import com.nimit.delivery.data.RiderSession
@@ -45,6 +47,21 @@ fun RiderNav() {
             s.start()
         }
         onDispose { s?.stop() }
+    }
+    DisposableEffect(cur) {
+        val s: RiderStore? = cur
+        var w: ChatWatcher? = null
+        if (s != null) {
+            w = ChatWatcher(ctx.applicationContext, "rider", android.R.drawable.ic_dialog_info) {
+                s.myOrders.value.filter { ACTIVE_STATUSES.contains(it.status) }.associate { it.id to ChatOrder(it.orderId, it.cust("name")) }
+            }
+            w.start()
+        }
+        onDispose { w?.stop() }
+    }
+    val chatReq: String? = ChatAlerts.openRequest.value
+    LaunchedEffect(chatReq) {
+        if (chatReq != null && cur != null) { nav.navigate("chat/" + chatReq); ChatAlerts.openRequest.value = null }
     }
     if (cur != null) LocationSharing(cur.riderId)
 
