@@ -178,7 +178,7 @@ object AdminCreateApi {
             AdminShopRef(
                 it.id, it.getString("name") ?: "", it.getString("phone") ?: "", it.getString("address") ?: "",
                 (it.get("lat") as? Number)?.toDouble(), (it.get("lng") as? Number)?.toDouble(),
-                it.getString("shopType") ?: "normal", it.getBoolean("isOpen") == true
+                it.getString("shopType") ?: "normal", it.getBoolean("isOpen") != false
             )
         }
     }

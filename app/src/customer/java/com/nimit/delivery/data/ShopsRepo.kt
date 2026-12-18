@@ -38,9 +38,8 @@ class Shop(val id: String, val d: Doc) {
     }
 
     fun effectiveOpen(): Boolean {
-        val today = java.time.Instant.now().toString().take(10)
-        val closedDates = (d["closedDates"] as? List<*>)?.map { it.toString() }
-        if (closedDates != null && today in closedDates) return false
+        // วันปิดพิเศษเก็บเป็น {type:monthly,day} / {type:date,date} ใช้ตัวเช็คเดียวกับหน้าเมนู (เดิมแปลงเป็นสตริงแล้วไม่เคยตรง)
+        if (isClosedDateToday(d["closedDates"])) return false
         if (d["isOpen"] == false) {
             val until = d.lng("closeUntil")
             if (until != null && until != 0L) { if (System.currentTimeMillis() < until) return false } else return false
