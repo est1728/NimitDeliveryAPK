@@ -382,6 +382,10 @@ fun ShopsScreen(session: Session, onOpenShop: (String, String) -> Unit, onNaviga
                 if (svcList.isNotEmpty()) hitem(hcfg, "svc") {
                     ServiceButtons(svcList, svc,
                         onFood = { scope.launch { listState.animateScrollToItem(shopsHdIdx) } },
+                        onSend = {
+                            if (phone.isEmpty()) { session.loginReturnRoute = "shops"; onNavigate("login") }
+                            else onNavigate("web/" + android.net.Uri.encode("proxy.html"))
+                        },
                         onSoon = { Toast.makeText(ctx, "บริการนี้เร็วๆ นี้ — รอติดตามนะ", Toast.LENGTH_SHORT).show() })
                 }
                 }
@@ -917,7 +921,7 @@ private fun svcState(cfg: Doc?, b: SvcDef): String = cfg?.str(b.k)?.takeIf { it 
 private fun serviceButtons(cfg: Doc?): List<SvcDef> = SVC_DEF.filter { svcState(cfg, it) != "off" }
 
 @Composable
-private fun ServiceButtons(list: List<SvcDef>, cfg: Doc?, onFood: () -> Unit, onSoon: () -> Unit) {
+private fun ServiceButtons(list: List<SvcDef>, cfg: Doc?, onFood: () -> Unit, onSend: () -> Unit, onSoon: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Box(Modifier.fillMaxWidth()) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -926,7 +930,7 @@ private fun ServiceButtons(list: List<SvcDef>, cfg: Doc?, onFood: () -> Unit, on
             Box(Modifier.weight(1f)) {
                 Column(
                     Modifier.fillMaxWidth().alpha(if (soon) 0.55f else 1f).shadow(2.dp, shape).clip(shape).background(Color.White)
-                        .border(1.dp, N.Line, shape).clickable { if (soon) onSoon() else onFood() }
+                        .border(1.dp, N.Line, shape).clickable { if (soon) onSoon() else if (b.k == "send") onSend() else onFood() }
                         .padding(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

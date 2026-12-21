@@ -65,7 +65,7 @@ fun RiderNav() {
     }
     if (cur != null) LocationSharing(cur.riderId)
 
-    UpdatePrompt(appName = "Nimit Rider", tagPrefix = "rider-build-")
+    UpdatePrompt(appName = "Nimit Rider", tagPrefix = "rider-build-", minKey = "minBuildRider")
 
     NavHost(
         nav, startDestination = start,

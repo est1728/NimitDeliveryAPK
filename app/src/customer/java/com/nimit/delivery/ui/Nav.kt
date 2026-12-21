@@ -13,7 +13,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.navigation.navArgument
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.nimit.delivery.data.Session
@@ -105,6 +107,13 @@ fun NimitNav() {
         chatRoute(session, nav)
         reviewsRoute(nav)
         socialRoute(session, nav)
+        // หน้าที่ยังไม่ได้แปลงเป็นแอป: เปิดเว็บไซต์ในแอป (มีป้ายกำกับ) ใช้ nav.navigate("web/" + Uri.encode("ชื่อหน้า.html"))
+        composable("web/{path}", arguments = listOf(navArgument("path") { type = NavType.StringType })) { entry ->
+            val path = android.net.Uri.decode(entry.arguments?.getString("path").orEmpty()).ifEmpty { "shops.html" }
+            WebPageScreen(session, path,
+                onBack = { if (!nav.popBackStack()) nav.navigate("shops") },
+                onHome = { if (!nav.popBackStack("shops", false)) nav.navigate("shops") })
+        }
         pendingRoutes.forEach { r ->
             composable(r) { Pending(r) { nav.popBackStack() } }
         }

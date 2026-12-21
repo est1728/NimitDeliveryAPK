@@ -27,7 +27,10 @@ import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import com.google.firebase.Firebase
+import com.google.firebase.firestore.firestore
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -96,7 +99,7 @@ private fun installApk(ctx: Context, f: File) {
 }
 
 @Composable
-fun UpdatePrompt(appName: String = "Nimit Delivery", tagPrefix: String? = null) {
+fun UpdatePrompt(appName: String = "Nimit Delivery", tagPrefix: String? = null, minKey: String = "minBuild") {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var remote by remember { mutableStateOf<RemoteBuild?>(null) }
@@ -104,21 +107,27 @@ fun UpdatePrompt(appName: String = "Nimit Delivery", tagPrefix: String? = null) 
     var progress by remember { mutableStateOf<Float?>(null) }
     var failed by remember { mutableStateOf(false) }
     var needPerm by remember { mutableStateOf(false) }
+    var forced by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val cur = try { PackageInfoCompat.getLongVersionCode(ctx.packageManager.getPackageInfo(ctx.packageName, 0)).toInt() } catch (_: Exception) { Int.MAX_VALUE }
         val r: RemoteBuild? = if (tagPrefix == null) fetchLatest() else fetchByPrefix(tagPrefix)?.let { RemoteBuild(it.first, it.second) }
-        if (r != null && r.code > cur) remote = r
+        if (r != null && r.code > cur) {
+            remote = r
+            // ผู้พัฒนาตั้งเลขบิลด์ขั้นต่ำที่ settings/app (minBuild / minBuildRider): ต่ำกว่านี้ต้องอัปเดตก่อนใช้งาน
+            val min = try { Firebase.firestore.collection("settings").document("app").get().await().getLong(minKey) ?: 0L } catch (_: Exception) { 0L }
+            forced = min > cur
+        }
     }
 
     val r = remote
     if (r != null && !dismissed) {
         AlertDialog(
-            onDismissRequest = { if (progress == null) dismissed = true },
-            title = { Text("มีเวอร์ชันใหม่") },
+            onDismissRequest = { if (progress == null && !forced) dismissed = true },
+            title = { Text(if (forced) "ต้องอัปเดตแอป" else "มีเวอร์ชันใหม่") },
             text = {
                 Column {
-                    Text("$appName เวอร์ชัน ${appVersionLabel(r.code)} พร้อมให้อัปเดตแล้ว")
+                    Text(if (forced) "$appName เวอร์ชันนี้เก่าเกินไปจนใช้งานต่อไม่ได้ กรุณาอัปเดตเป็นเวอร์ชัน ${appVersionLabel(r.code)}" else "$appName เวอร์ชัน ${appVersionLabel(r.code)} พร้อมให้อัปเดตแล้ว")
                     if (needPerm) Text("\nกรุณาอนุญาต \"ติดตั้งแอปจากแหล่งที่ไม่รู้จัก\" ให้แอปนี้ แล้วกลับมากดอัปเดตอีกครั้ง")
                     if (failed) Text("\nดาวน์โหลดไม่สำเร็จ ลองใหม่อีกครั้ง")
                     val p = progress
@@ -149,7 +158,7 @@ fun UpdatePrompt(appName: String = "Nimit Delivery", tagPrefix: String? = null) 
                 }) { Text(if (progress == null) "อัปเดต" else "กำลังโหลด…") }
             },
             dismissButton = {
-                if (progress == null) TextButton(onClick = { dismissed = true }) { Text("ภายหลัง") }
+                if (progress == null && !forced) TextButton(onClick = { dismissed = true }) { Text("ภายหลัง") }
             }
         )
     }

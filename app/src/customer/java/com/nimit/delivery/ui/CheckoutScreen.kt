@@ -65,48 +65,21 @@ private fun Modifier.dashed(color: Color, w: Dp, r: Dp) = drawBehind {
     drawRoundRect(color, cornerRadius = CornerRadius(r.toPx()), style = Stroke(w.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
 }
 
-private fun inPoly(lat: Double, lng: Double, poly: List<Pair<Double, Double>>): Boolean {
-    var inside = false; var j = poly.size - 1
-    for (i in poly.indices) {
-        val (yi, xi) = poly[i]; val (yj, xj) = poly[j]
-        if ((yi > lat) != (yj > lat) && lng < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside
-        j = i
-    }
-    return inside
-}
-
-/** true/false = อยู่ในเขตหรือไม่, null = ระบบยังไม่มีเขตเลย (ปล่อยผ่านเหมือนเว็บ) */
-private suspend fun insideAnyZone(lat: Double, lng: Double): Boolean? {
-    val snap = Firebase.firestore.collection("franchiseZones").get().await()
-    var any = false; var inside = false
-    snap.documents.forEach { d ->
-        val poly = asMapList(d.get("zone")).mapNotNull { p -> val la = num(p["lat"]); val lo = num(p["lng"]); if (la != null && lo != null) la to lo else null }
-        if (poly.size < 3) return@forEach
-        any = true
-        if (inPoly(lat, lng, poly)) inside = true
-    }
-    return if (any) inside else null
-}
-
-private fun notifyNewOrder(shopId: String, shopName: String, orderId: String) {
+/** เรียกเซิร์ฟเวอร์ (คิดราคา/ตรวจร้านปิด/โซน/คูปอง ทั้งหมดฝั่งเซิร์ฟเวอร์ เหมือนเว็บ) คืน JSON ที่มี ok/message/error */
+private fun postJson(url: String, body: JSONObject): JSONObject {
+    val c = URL(url).openConnection() as HttpURLConnection
     try {
-        val db = Firebase.firestore
-        val tokens = mutableListOf<String>()
-        for (role in listOf("admin", "rider")) {
-            val s = com.google.android.gms.tasks.Tasks.await(db.collection("fcmTokens").whereEqualTo("role", role).get())
-            s.documents.forEach { d -> d.getString("token")?.takeIf { it.isNotEmpty() }?.let { tokens += it } }
-        }
-        val sh = com.google.android.gms.tasks.Tasks.await(db.collection("fcmTokens").document(shopId + "_shop").get())
-        sh.getString("token")?.takeIf { it.isNotEmpty() }?.let { tokens += it }
-        if (tokens.isEmpty()) return
-        val body = JSONObject().put("tokens", JSONArray(tokens)).put("title", "มีออเดอร์ใหม่เข้ามา 🔔")
-            .put("body", "$orderId จาก ${shopName.ifEmpty { "ร้านค้า" }}").put("orderId", orderId).put("url", "/admin.html")
-        val c = URL("$WEB_BASE/api/send-order-notification").openConnection() as HttpURLConnection
-        c.requestMethod = "POST"; c.setRequestProperty("Content-Type", "application/json"); c.doOutput = true
+        c.requestMethod = "POST"; c.connectTimeout = 15000; c.readTimeout = 30000
+        c.setRequestProperty("Content-Type", "application/json"); c.doOutput = true
         c.outputStream.use { it.write(body.toString().toByteArray()) }
-        c.responseCode; c.disconnect()
-    } catch (_: Exception) {}
+        val code = c.responseCode
+        val text = (if (code >= 400) c.errorStream else c.inputStream)?.bufferedReader()?.readText().orEmpty()
+        return try { JSONObject(text) } catch (_: Exception) { JSONObject().put("ok", false).put("message", "ระบบขัดข้อง ลองใหม่อีกครั้ง") }
+    } finally { c.disconnect() }
 }
+
+private fun appBuildCode(ctx: android.content.Context): Int =
+    try { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(ctx.packageManager.getPackageInfo(ctx.packageName, 0)).toInt() } catch (_: Exception) { 0 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -225,67 +198,43 @@ fun CheckoutScreen(session: Session, onBack: () -> Unit, onAddress: () -> Unit, 
         scope.launch {
             try {
                 val la = a.optDouble("lat", Double.NaN); val lo = a.optDouble("lng", Double.NaN)
-                if (!la.isNaN() && !lo.isNaN()) {
-                    val ins = try { insideAnyZone(la, lo) } catch (_: Exception) { null }
-                    if (ins == false) { zoneOut = true; placing = false; return@launch }
-                }
-                val db = Firebase.firestore
-                val groupId = "GRP-" + System.currentTimeMillis().toString(36) + (1..4).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
-                val customer = mapOf("name" to a.optString("name"), "phone" to a.optString("phone"), "address" to a.optString("address"),
-                    "lat" to (if (la.isNaN()) null else la), "lng" to (if (lo.isNaN()) null else lo))
-                if (a.optString("phone").isNotEmpty()) try {
-                    db.collection("customers").document(a.optString("phone")).set(customer + ("updatedAt" to FieldValue.serverTimestamp()), SetOptions.merge()).await()
-                } catch (_: Exception) {}
-                var couponRemaining = discount
-                val docs = mutableListOf<Triple<String, String, String>>()
+                val shopsJson = JSONArray()
                 for (shopId in shopIds) {
                     val grp = cart.optJSONObject(shopId) ?: continue
-                    val mt = meta[shopId] ?: emptyMap()
                     val arr = grp.getJSONArray("items")
-                    val items = (0 until arr.length()).map { i ->
-                        val o = JSONObject(arr.getJSONObject(i).toString()); o.remove("imgUrl")
-                        o.optJSONArray("options")?.let { oa -> for (k in 0 until oa.length()) { val op = oa.getJSONObject(k); if (op.optString("name").isEmpty()) op.put("name", "") } }
-                        o
+                    val its = JSONArray()
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val ops = JSONArray()
+                        o.optJSONArray("options")?.let { oa ->
+                            for (k in 0 until oa.length()) {
+                                val op = oa.getJSONObject(k)
+                                ops.put(JSONObject().put("groupTitle", op.optString("groupTitle")).put("name", op.optString("name")).put("price", op.optDouble("price", 0.0)))
+                            }
+                        }
+                        its.put(JSONObject().put("id", o.optString("id")).put("qty", o.optInt("qty", 1)).put("note", o.optString("note")).put("options", ops))
                     }
-                    val subtotal = items.sumOf { it.optDouble("price") * it.optInt("qty") }
-                    val proxy = mt.str("shopType") == "proxy"
-                    val baseCost = if (proxy) 0.0 else items.sumOf { it2 ->
-                        var ob = 0.0; it2.optJSONArray("options")?.let { oa -> for (k in 0 until oa.length()) ob += oa.getJSONObject(k).optDouble("price", 0.0) }
-                        (it2.optDouble("basePrice") + ob) * it2.optInt("qty")
-                    }
-                    val fee = if (proxy) 0.0 else deliveryFee(shopId)
-                    var cd = 0.0
-                    if (couponRemaining > 0) { cd = min(couponRemaining, subtotal + fee); couponRemaining -= cd }
-                    val grandShop = subtotal + fee - cd
-                    val totalDiff = if (proxy) subtotal + fee else (subtotal - baseCost) + fee
-                    val walletCut = Math.round(totalDiff * walletPct / 100).toDouble()
-                    val riderEarn = Math.round(totalDiff * riderPct / 100).toDouble()
-                    val orderId = "NM-" + (1000 + (Math.random() * 9000).toInt())
-                    val payload = mutableMapOf<String, Any?>(
-                        "orderId" to orderId, "groupId" to groupId, "shopId" to shopId, "shopName" to grp.optString("shopName"),
-                        "shopType" to mt.str("shopType").ifEmpty { "normal" }, "shopPhone" to mt.str("phone"), "shopAddress" to mt.str("address"),
-                        "shopLat" to num(mt["lat"]), "shopLng" to num(mt["lng"]), "customer" to customer,
-                        "items" to items.map { it.toMapDeep() },
-                        "subtotal" to norm(subtotal), "baseCost" to norm(baseCost), "deliveryFee" to norm(fee), "grandTotal" to norm(grandShop),
-                        "totalDiff" to norm(totalDiff), "walletCut" to norm(walletCut), "riderEarn" to norm(riderEarn),
-                        "paymentMethod" to "cash", "status" to "pending", "createdAt" to FieldValue.serverTimestamp()
-                    )
-                    if (cd > 0 && activeCoupon != null) { payload["couponId"] = activeCoupon.str("id"); payload["couponTitle"] = activeCoupon.str("title"); payload["couponDiscount"] = norm(cd) }
-                    val ref = db.collection("orders").add(payload).await()
-                    docs += Triple(ref.id, orderId, grp.optString("shopName"))
-                    launch(Dispatchers.IO) { notifyNewOrder(shopId, grp.optString("shopName"), orderId) }
-                    if (mt["loyaltyEnabled"] == true && phone.isNotEmpty()) try {
-                        val cardRef = db.collection("loyaltyCards").document(shopId + "_" + phone)
-                        if (cardRef.get().await().exists()) cardRef.update(mapOf("points" to FieldValue.increment(1), "updatedAt" to FieldValue.serverTimestamp())).await()
-                        else cardRef.set(mapOf("shopId" to shopId, "shopName" to grp.optString("shopName"), "customerPhone" to phone, "customerName" to a.optString("name"), "points" to 1, "updatedAt" to FieldValue.serverTimestamp())).await()
-                    } catch (_: Exception) {}
+                    shopsJson.put(JSONObject().put("shopId", shopId).put("items", its))
                 }
-                if (activeCoupon != null) try { db.collection("claimedCoupons").document(activeCoupon.str("claimId")).update(mapOf("used" to true, "usedAt" to FieldValue.serverTimestamp())).await() } catch (_: Exception) {}
+                val body = JSONObject().put("custPhone", phone).put("appBuild", appBuildCode(ctx))
+                    .put("address", JSONObject().put("name", a.optString("name")).put("phone", a.optString("phone")).put("address", a.optString("address"))
+                        .put("lat", if (la.isNaN()) JSONObject.NULL else la).put("lng", if (lo.isNaN()) JSONObject.NULL else lo))
+                    .put("shops", shopsJson)
+                    .put("couponClaimId", activeCoupon?.str("claimId")?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
+                val j = withContext(Dispatchers.IO) { postJson("$WEB_BASE/api/place-order", body) }
+                if (!j.optBoolean("ok")) {
+                    placing = false
+                    if (j.optString("error") == "out_of_zone") zoneOut = true
+                    else error = j.optString("message").ifEmpty { "สั่งซื้อไม่สำเร็จ ลองใหม่อีกครั้ง" }
+                    return@launch
+                }
+                val orders = j.getJSONArray("orders")
+                val docs = (0 until orders.length()).map { orders.getJSONObject(it) }
                 val remaining = CartStore.load(session); shopIds.forEach { remaining.remove(it) }; CartStore.save(session, remaining)
-                prefs.edit().putString("currentGroupId", groupId)
-                    .putString("currentOrderDocs", JSONArray(docs.map { JSONObject().put("docId", it.first).put("orderId", it.second).put("shopName", it.third) }).toString()).apply()
+                prefs.edit().putString("currentGroupId", j.getString("groupId"))
+                    .putString("currentOrderDocs", JSONArray(docs.map { JSONObject().put("docId", it.optString("docId")).put("orderId", it.optString("orderId")).put("shopName", it.optString("shopName")) }).toString()).apply()
                 placing = false
-                onPlaced(docs.first().first)
+                onPlaced(docs.first().optString("docId"))
             } catch (e: Exception) { placing = false; error = "เกิดข้อผิดพลาด: ${e.message}" }
         }
     }
