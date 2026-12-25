@@ -333,6 +333,7 @@ fun AdminCreateOrderScreen(store: AdminOrdersStore, onBack: () -> Unit, onCreate
     var customers by remember { mutableStateOf<List<AdminCust>?>(null) }
     var cusError by remember { mutableStateOf<String?>(null) }
     var cusQuery by remember { mutableStateOf("") }
+    var menuQuery by remember { mutableStateOf("") }
     var showManual by remember { mutableStateOf(false) }
     var showTemp by remember { mutableStateOf(false) }
     var tempName by remember { mutableStateOf("") }
@@ -363,6 +364,7 @@ fun AdminCreateOrderScreen(store: AdminOrdersStore, onBack: () -> Unit, onCreate
         val sh = shopForMenu
         if (sheet == "menu" && sh != null) {
             menus = null
+            menuQuery = ""
             menusError = null
             try { menus = AdminCreateApi.menus(sh.id) } catch (e: Exception) { menusError = e.message ?: "โหลดเมนูไม่สำเร็จ" }
         }
@@ -602,7 +604,15 @@ fun AdminCreateOrderScreen(store: AdminOrdersStore, onBack: () -> Unit, onCreate
                 } else if (list.isEmpty()) {
                     CMsg("ร้านนี้ยังไม่มีเมนู")
                 } else {
-                    for (m in list) {
+                    OutlinedTextField(
+                        value = menuQuery, onValueChange = { menuQuery = it }, singleLine = true,
+                        placeholder = { Text("ค้นหาเมนู...") }, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                        trailingIcon = if (menuQuery.isEmpty()) null else ({ Text("ล้าง", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = C.Primary, modifier = Modifier.clickable { menuQuery = "" }.padding(12.dp)) })
+                    )
+                    val mq = menuQuery.trim().lowercase()
+                    val shownMenus = if (mq.isEmpty()) list else list.filter { it.name.lowercase().contains(mq) || it.category.lowercase().contains(mq) }
+                    if (shownMenus.isEmpty()) CMsg("ไม่พบเมนูที่ค้นหา")
+                    for (m in shownMenus) {
                         val inCart = cart.filter { it.menuId == m.id }.sumOf { it.item.qty }
                         Row(
                             Modifier.fillMaxWidth().clickable { popup = AdminPopup(m) }.padding(vertical = 10.dp),
