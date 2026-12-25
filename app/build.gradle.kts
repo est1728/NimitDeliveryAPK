@@ -82,6 +82,7 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     "shopImplementation"("com.google.firebase:firebase-messaging")
     "adminImplementation"("com.google.firebase:firebase-messaging")
+    "riderImplementation"("com.google.firebase:firebase-messaging")
     implementation("org.osmdroid:osmdroid-android:6.1.18")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.google.android.gms:play-services-location:21.3.0")

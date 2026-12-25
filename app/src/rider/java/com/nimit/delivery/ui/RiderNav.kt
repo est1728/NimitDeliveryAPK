@@ -42,7 +42,7 @@ fun RiderNav() {
             s.onNewJob = { o: Ord ->
                 val txt: String = "งานใหม่มาแล้ว! " + o.orderId + " · " + o.s("shopName")
                 s.banner.value = txt
-                RiderSound.alert(ctx, "งานใหม่มาแล้ว!", o.orderId + " · " + o.s("shopName") + " · ฿" + Math.round(o.n("grandTotal")))
+                RiderSound.alert(ctx, "งานใหม่มาแล้ว!", o.orderId + " · " + o.s("shopName") + " · ฿" + Math.round(o.n("grandTotal")), o.orderId)
             }
             s.start()
         }
@@ -63,6 +63,8 @@ fun RiderNav() {
     LaunchedEffect(chatReq) {
         if (chatReq != null && cur != null) { nav.navigate("chat/" + chatReq); ChatAlerts.openRequest.value = null }
     }
+    // ลงทะเบียนโทเคน push ของเครื่องนี้ ให้เซิร์ฟเวอร์ปลุกแอปตอนถูกปิด (งานใหม่/แชท)
+    LaunchedEffect(cur?.riderId) { val id: String = cur?.riderId ?: ""; if (id.isNotEmpty()) RiderFcm.register(ctx, id) }
     if (cur != null) LocationSharing(cur.riderId)
 
     UpdatePrompt(appName = "Nimit Rider", tagPrefix = "rider-build-", minKey = "minBuildRider")
@@ -95,6 +97,7 @@ fun RiderNav() {
                 onAccount = { nav.navigate("account") },
                 onReviews = { nav.navigate("reviews/rider/" + s.riderId) },
                 onLogout = {
+                    RiderFcm.unregister(ctx, s.riderId)
                     session.logout()
                     holder.store = null
                     nav.navigate("login") { popUpTo(0) }

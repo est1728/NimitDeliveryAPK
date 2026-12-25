@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -74,6 +75,8 @@ fun RiderAccountScreen(store: RiderStore, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White)) { ChatSoundPicker() }
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White)) { RiderRepeatSwitch() }
             Spacer(Modifier.height(10.dp))
             Text("ข้อมูลนี้แก้ไขได้โดยแอดมินเท่านั้น", fontSize = 12.sp, color = C.Subtext)
         }
@@ -280,5 +283,23 @@ private fun StatementChart(pts: List<DayPt>) {
                 if (n <= 10 || i % 2 == 0) c.nativeCanvas.drawText(pts[i].day.toString(), px(i), h - padB + 28f, paint)
             }
         }
+    }
+}
+
+/** เสียงงานใหม่ตอนปิดแอป: เปิด = เสียงวนซ้ำจนกดดูงาน, ปิด = ดังรอบเดียว (เหมือนแอปร้านค้า) */
+@Composable
+fun RiderRepeatSwitch() {
+    val ctx = LocalContext.current
+    val prefs = ctx.getSharedPreferences("rider_prefs", android.content.Context.MODE_PRIVATE)
+    var rep by remember { mutableStateOf(prefs.getBoolean("job_repeat", false)) }
+    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.weight(1f)) {
+            Text("เตือนซ้ำจนกว่าจะกดดูงาน", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = C.Text)
+            Text(if (rep) "เสียงงานใหม่ดังวนซ้ำ" else "เสียงงานใหม่ดังรอบเดียว", fontSize = 12.sp, color = C.Subtext)
+        }
+        androidx.compose.material3.Switch(
+            checked = rep, onCheckedChange = { v: Boolean -> rep = v; prefs.edit().putBoolean("job_repeat", v).apply() },
+            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = C.Primary, checkedThumbColor = Color.White)
+        )
     }
 }

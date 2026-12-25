@@ -44,8 +44,8 @@ fun inMonth(d: Date?, y: Int, m: Int): Boolean {
 }
 
 object RiderSound {
-    /** เสียงเตือน + แจ้งเตือนในเครื่อง ตอนมีงานใหม่ (ใช้ได้ตอนแอปเปิดอยู่ ส่วน push ตอนปิดแอปทำในเฟส 5) */
-    fun alert(ctx: Context, title: String, body: String) {
+    /** เสียงเตือน + แจ้งเตือนในเครื่อง ตอนมีงานใหม่ (ใช้ได้ตอนแอปเปิดอยู่ ส่วน push ตอนปิดแอปอยู่ใน RiderMessagingService) */
+    fun alert(ctx: Context, title: String, body: String, key: String = "") {
         if (!ctx.getSharedPreferences("rider_prefs", 0).getBoolean("notif_on", true)) return
         try {
             val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100)
@@ -66,7 +66,7 @@ object RiderSound {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(pi)
                 .build()
-            NotificationManagerCompat.from(ctx).notify((System.currentTimeMillis() % 100000L).toInt(), n)
+            NotificationManagerCompat.from(ctx).notify(if (key.isEmpty()) (System.currentTimeMillis() % 100000L).toInt() else ("job_" + key).hashCode(), n)
         } catch (e: Exception) { }
     }
 }
