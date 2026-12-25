@@ -265,6 +265,7 @@ private fun BoxScope.RiderSidebar(
             SbRow(CLOCK_PATH, "กะงาน", C.Subtext, C.Text, true, onShift) { }
             SbRow(USER_PATH, "บัญชีของฉัน", C.Subtext, C.Text, true, onAccount) { }
             SbRow(STAR_PATH, "รีวิวของฉัน", C.Subtext, C.Text, true, onReviews) { }
+            RiderReadyCard()
             Spacer(Modifier.weight(1f))
             SbRow(LOGOUT_PATH, "ออกจากระบบ", Color(0xFFDC2626), Color(0xFFDC2626), false, onLogout) { }
             Spacer(Modifier.height(16.dp))

@@ -66,6 +66,7 @@ fun RiderNav() {
     // ลงทะเบียนโทเคน push ของเครื่องนี้ ให้เซิร์ฟเวอร์ปลุกแอปตอนถูกปิด (งานใหม่/แชท)
     LaunchedEffect(cur?.riderId) { val id: String = cur?.riderId ?: ""; if (id.isNotEmpty()) RiderFcm.register(ctx, id) }
     if (cur != null) LocationSharing(cur.riderId)
+    if (cur != null) RiderReadyGate()
 
     UpdatePrompt(appName = "Nimit Rider", tagPrefix = "rider-build-", minKey = "minBuildRider")
 
