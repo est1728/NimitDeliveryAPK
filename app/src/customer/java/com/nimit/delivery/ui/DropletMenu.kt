@@ -55,6 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import com.google.firebase.firestore.firestore
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -87,10 +89,6 @@ val DropInk = Color(0xFF0A2E66)
 private val DropFill = Color(0xFFEAF2FF)
 private val DropSub = Color(0xFF4A6A9E)
 
-private const val DW = 240f
-private const val CXF = 156f
-private const val AF = 78f
-private const val BF = 122f
 
 private fun dSeg(t: Float, a: Float, b: Float): Float { val x = ((t - a) / (b - a)).coerceIn(0f, 1f); return x * x * (3f - 2f * x) }
 private fun dLin(t: Float, a: Float, b: Float): Float = ((t - a) / (b - a)).coerceIn(0f, 1f)
@@ -114,6 +112,18 @@ private fun blobPath(cx: Float, cy: Float, a: Float, b: Float, n: Float, wave: F
 
 @Composable
 fun DropletMenu(open: Boolean, who: String, items: List<DropItem>, onClose: () -> Unit) {
+    // ขนาดเมนู ตั้งได้จากหน้าผู้พัฒนา (settings/sideMenu: w, h, scale%)
+    var cfgW by remember { mutableFloatStateOf(190f) }
+    var cfgH by remember { mutableFloatStateOf(300f) }
+    var cfgS by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(Unit) {
+        try {
+            val d = com.google.firebase.Firebase.firestore.collection("settings").document("sideMenu").get().await()
+            d.getDouble("w")?.let { cfgW = it.toFloat().coerceIn(150f, 260f) }
+            d.getDouble("h")?.let { cfgH = it.toFloat().coerceIn(220f, 440f) }
+            d.getDouble("scale")?.let { cfgS = (it.toFloat() / 100f).coerceIn(0.8f, 1.4f) }
+        } catch (_: Exception) { }
+    }
     val t = remember { Animatable(0f) }
     LaunchedEffect(open) { t.animateTo(if (open) 1f else 0f, tween(if (open) 900 else 600, easing = LinearEasing)) }
     if (!open && t.value <= 0f) return
@@ -124,14 +134,22 @@ fun DropletMenu(open: Boolean, who: String, items: List<DropItem>, onClose: () -
     val scope = rememberCoroutineScope()
     val dens: Float = androidx.compose.ui.platform.LocalDensity.current.density
     val ls = rememberScrollState()
+    val aF: Float = cfgW / 2f
+    val bF: Float = cfgH / 2f
+    val dW: Float = 2f * aF + 84f
+    val dH: Float = cfgH + 120f
+    val cy: Float = dH / 2f
+    val cxf: Float = dW - 6f - aF
+    val yu: Float = cy - bF - 28f
+    val yd: Float = cy + bF + 28f
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val fit: Float = min(1f, maxHeight.value / 470f)
+        val fit: Float = min(cfgS, maxHeight.value / (dH + 10f))
         // ฉากทึบ: แตะเพื่อปิด และรับนิ้วไว้ทั้งหมด พื้นหลังจึงเลื่อนไม่ได้ตอนเมนูเปิด
         Box(Modifier.fillMaxSize().background(Color(0xFF071B3D).copy(alpha = 0.5f * min(1f, tv * 1.6f)))
             .pointerInput(Unit) { detectTapGestures { onClose() } })
         Box(
-            Modifier.align(Alignment.CenterEnd).size(240.dp, 460.dp)
+            Modifier.align(Alignment.CenterEnd).size(dW.dp, dH.dp)
                 .graphicsLayer { scaleX = fit; scaleY = fit; transformOrigin = TransformOrigin(1f, 0.5f) }
                 .pointerInput(Unit) { detectTapGestures { } }
         ) {
@@ -144,48 +162,48 @@ fun DropletMenu(open: Boolean, who: String, items: List<DropItem>, onClose: () -
             Canvas(
                 Modifier.fillMaxSize().graphicsLayer {
                     if (gooOn && blurSd > 0.3f && Build.VERSION.SDK_INT >= 31) {
-                        val px: Float = blurSd * (size.width / DW)
+                        val px: Float = blurSd * (size.width / dW)
                         val blur = android.graphics.RenderEffect.createBlurEffect(px, px, android.graphics.Shader.TileMode.DECAL)
                         val cm = android.graphics.ColorMatrix(floatArrayOf(1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 22f, -2550f))
                         renderEffect = android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(cm), blur).asComposeRenderEffect()
                     } else renderEffect = null
                 }
             ) {
-                val u: Float = size.width / DW
+                val u: Float = size.width / dW
                 val k: Float = 1f - dSeg(tv, .18f, .38f)
                 val z: Float = 60f * (.4f + .6f * k)
                 val pp: Float = 26f * k + sin(time * 2.5f) * 2f * k
                 if (k > 0f) {
                     val h = Path()
-                    h.moveTo((DW + 6f) * u, (230f - z) * u)
-                    h.cubicTo(DW * u, (230f - z / 2f) * u, (DW - pp) * u, (230f - z * .45f) * u, (DW - pp) * u, 230f * u)
-                    h.cubicTo((DW - pp) * u, (230f + z * .45f) * u, DW * u, (230f + z / 2f) * u, (DW + 6f) * u, (230f + z) * u)
+                    h.moveTo((dW + 6f) * u, (cy - z) * u)
+                    h.cubicTo(dW * u, (cy - z / 2f) * u, (dW - pp) * u, (cy - z * .45f) * u, (dW - pp) * u, cy * u)
+                    h.cubicTo((dW - pp) * u, (cy + z * .45f) * u, dW * u, (cy + z / 2f) * u, (dW + 6f) * u, (cy + z) * u)
                     h.close()
                     drawPath(h, DropFill)
                 }
-                val cx: Float = dLerp(DW - 12f, CXF, dJelly(dLin(tv, 0f, .36f)))
+                val cx: Float = dLerp(dW - 12f, cxf, dJelly(dLin(tv, 0f, .36f)))
                 val jig: Float = sin(dLin(tv, .22f, .5f) * PI.toFloat() * 3f) * 6f * (1f - dLin(tv, .22f, .5f))
                 var a: Float = dLerp(dLerp(12f, 42f, pull), 30f, dSeg(tall, 0f, 1f)) + jig
-                var b: Float = dLerp(dLerp(12f, 42f, pull), 130f, dSeg(tall, 0f, 1f)) - jig
-                a = dLerp(a, AF, snap); b = dLerp(b, BF, snap)
-                if (tv > .01f) drawPath(blobPath(cx, 230f, a, b, dLerp(2f, 40f, sq), 2.5f * dSeg(tv, .05f, .2f) * (1f - sq), time, u), DropFill)
+                var b: Float = dLerp(dLerp(12f, 42f, pull), bF + 8f, dSeg(tall, 0f, 1f)) - jig
+                a = dLerp(a, aF, snap); b = dLerp(b, bF, snap)
+                if (tv > .01f) drawPath(blobPath(cx, cy, a, b, dLerp(2f, 40f, sq), 2.5f * dSeg(tv, .05f, .2f) * (1f - sq), time, u), DropFill)
                 val split: Float = dSeg(tv, .56f, .76f)
                 val r: Float = 15f * dSeg(tv, .54f, .62f) * (1f - dSeg(tv, .77f, .88f))
                 if (r > 0.1f) {
-                    drawCircle(DropFill, r * u, Offset(CXF * u, (230f - dLerp(100f, 160f, split)) * u))
-                    drawCircle(DropFill, r * u, Offset(CXF * u, (230f + dLerp(100f, 160f, split)) * u))
+                    drawCircle(DropFill, r * u, Offset(cxf * u, (cy - dLerp(bF * .82f, bF * 1.31f, split)) * u))
+                    drawCircle(DropFill, r * u, Offset(cxf * u, (cy + dLerp(bF * .82f, bF * 1.31f, split)) * u))
                 }
             }
             Canvas(Modifier.fillMaxSize()) {
-                val u: Float = size.width / DW
-                val cx: Float = dLerp(DW - 12f, CXF, dJelly(dLin(tv, 0f, .36f)))
+                val u: Float = size.width / dW
+                val cx: Float = dLerp(dW - 12f, cxf, dJelly(dLin(tv, 0f, .36f)))
                 val rg: Float = dSeg(tv, .18f, .34f) * (1f - dSeg(tv, .6f, .74f))
                 if (rg > 0.01f) {
                     val sc: Float = .6f + .4f * rg
-                    rotate(time * 90f, Offset(cx * u, 230f * u)) {
-                        drawCircle(Color(0xFF7FB0FF).copy(alpha = rg), 58f * sc * u, Offset(cx * u, 230f * u),
+                    rotate(time * 90f, Offset(cx * u, cy * u)) {
+                        drawCircle(Color(0xFF7FB0FF).copy(alpha = rg), 58f * sc * u, Offset(cx * u, cy * u),
                             style = Stroke(4f * u, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f * u, 9f * u))))
-                        drawCircle(Color(0xFF7FB0FF).copy(alpha = rg), 70f * sc * u, Offset(cx * u, 230f * u),
+                        drawCircle(Color(0xFF7FB0FF).copy(alpha = rg), 70f * sc * u, Offset(cx * u, cy * u),
                             style = Stroke(1.5f * u, pathEffect = PathEffect.dashPathEffect(floatArrayOf(60f * u, 26f * u))))
                     }
                 }
@@ -193,26 +211,26 @@ fun DropletMenu(open: Boolean, who: String, items: List<DropItem>, onClose: () -
                     val c: Float = dJelly(dLin(tv, .8f, 1f))
                     val w: Float = 18f * c
                     val h: Float = 7f * c
-                    val up = Path(); up.moveTo((CXF - w) * u, (80f + h) * u); up.lineTo(CXF * u, (80f - h) * u); up.lineTo((CXF + w) * u, (80f + h) * u)
-                    val dn = Path(); dn.moveTo((CXF - w) * u, (380f - h) * u); dn.lineTo(CXF * u, (380f + h) * u); dn.lineTo((CXF + w) * u, (380f - h) * u)
+                    val up = Path(); up.moveTo((cxf - w) * u, (yu + h) * u); up.lineTo(cxf * u, (yu - h) * u); up.lineTo((cxf + w) * u, (yu + h) * u)
+                    val dn = Path(); dn.moveTo((cxf - w) * u, (yd - h) * u); dn.lineTo(cxf * u, (yd + h) * u); dn.lineTo((cxf + w) * u, (yd - h) * u)
                     val st = Stroke(3f * u, cap = StrokeCap.Round)
                     drawPath(up, DropFill, style = st); drawPath(dn, DropFill, style = st)
                     val f: Float = dLin(tv, .82f, 1f)
                     val g: Float = f * 26f
-                    drawRoundRect(Color.White.copy(alpha = 1f - f), Offset((CXF - AF - g) * u, (108f - g) * u), Size((AF * 2f + g * 2f) * u, (244f + g * 2f) * u),
+                    drawRoundRect(Color.White.copy(alpha = 1f - f), Offset((cxf - aF - g) * u, (cy - bF - g) * u), Size((aF * 2f + g * 2f) * u, (2f * bF + g * 2f) * u),
                         CornerRadius(8f * u), style = Stroke(1.5f * u))
                 }
             }
             if (tv >= .9f) {
                 val la: Float = dSeg(tv, .9f, 1f)
                 val inter = remember { MutableInteractionSource() }
-                Box(Modifier.offset(116.dp, 58.dp).size(80.dp, 44.dp).clickable(interactionSource = inter, indication = null) {
+                Box(Modifier.offset((cxf - 40f).dp, (yu - 22f).dp).size(80.dp, 44.dp).clickable(interactionSource = inter, indication = null) {
                     scope.launch { ls.animateScrollBy(-92f * dens) }
                 })
-                Box(Modifier.offset(116.dp, 358.dp).size(80.dp, 44.dp).clickable(interactionSource = inter, indication = null) {
+                Box(Modifier.offset((cxf - 40f).dp, (yd - 22f).dp).size(80.dp, 44.dp).clickable(interactionSource = inter, indication = null) {
                     scope.launch { ls.animateScrollBy(92f * dens) }
                 })
-                Column(Modifier.offset(78.dp, 114.dp).size(156.dp, 232.dp).graphicsLayer { alpha = la }.verticalScroll(ls)) {
+                Column(Modifier.offset((cxf - aF).dp, (cy - bF + 6f).dp).size((2f * aF).dp, (2f * bF - 12f).dp).graphicsLayer { alpha = la }.verticalScroll(ls)) {
                     Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         PathIcon(DropIc.USER, DropSub, 18.dp, stroke = true)
                         Spacer(Modifier.width(10.dp))
