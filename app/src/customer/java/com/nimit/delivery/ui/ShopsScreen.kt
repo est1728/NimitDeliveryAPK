@@ -539,31 +539,23 @@ fun ShopsScreen(session: Session, onOpenShop: (String, String) -> Unit, onNaviga
             NavItem(P.SOCIAL, "โซเชียล", false, Modifier.weight(1f)) { onNavigate("social") }
         }
 
-        // SIDEBAR
-        AnimatedVisibility(sidebar, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
-            Box(Modifier.fillMaxSize().background(N.B900.copy(alpha = 0.45f)).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { sidebar = false })
-        }
-        AnimatedVisibility(sidebar, Modifier.align(Alignment.CenterEnd), enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
-            Column(Modifier.width(284.dp).fillMaxHeight().shadow(16.dp).background(Color.White)) {
-                Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(N.B800, N.B900))).statusBarsPadding().padding(horizontal = 18.dp, vertical = 22.dp), verticalAlignment = Alignment.Top) {
-                    Logo(38)
-                    Spacer(Modifier.width(11.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Nimit Delivery", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                        Text("เมนูของฉัน", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(top = 2.dp))
-                    }
-                    Box(Modifier.size(28.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).clickable { sidebar = false }, contentAlignment = Alignment.Center) {
-                        Text("✕", color = Color.White, fontSize = 14.sp)
-                    }
-                }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-                    SidebarNotifRow()
-                    SbItem(SbI.PIN, "ที่อยู่จัดส่ง", customer.optString("address").ifEmpty { "เพิ่มที่อยู่จัดส่ง" }) { sidebar = false; onNavigate("address") }
-                    SbItem(SbI.GEAR, "ตั้งค่า", "รูปแบบการ์ดร้านค้า") { sidebar = false; onNavigate("settings") }
-                    SbItem(SbI.LOGOUT, "ออกจากระบบ", "เข้าสู่ระบบด้วยเบอร์อื่น", last = true) { sidebar = false; onLogout() }
-                }
-            }
-        }
+        // SIDEBAR (หยดน้ำ → กล่องเมนู) ปุ่มเปิดเป็นปุ่มเมนูเดิม
+        DropletMenu(
+            open = sidebar,
+            who = listOf(customer.optString("name"), phone).filter { it.isNotEmpty() }.joinToString(" · "),
+            onClose = { sidebar = false },
+            items = listOf(
+                DropItem("หน้าหลัก", DropIc.HOME, current = true) { sidebar = false },
+                DropItem("ประวัติ", DropIc.ORDERS) { sidebar = false; onNavigate("reorder") },
+                DropItem("ตะกร้า", DropIc.CART, badge = cartCount) { sidebar = false; onNavigate("cart") },
+                DropItem("คูปอง", DropIc.COUPON) { sidebar = false; onNavigate("coupon") },
+                DropItem("โซเชียล", DropIc.SOCIAL) { sidebar = false; onNavigate("social") },
+                DropItem("ที่อยู่จัดส่ง", DropIc.PIN) { sidebar = false; onNavigate("address") },
+                DropItem(content = { SidebarNotifRow(compact = true) }),
+                DropItem("ตั้งค่า", DropIc.GEAR) { sidebar = false; onNavigate("settings") },
+                DropItem("ออกจากระบบ", DropIc.OUT) { sidebar = false; onLogout() }
+            )
+        )
 
         // POPUP (settings/popup)
         popup?.let { pc -> HomePopup(pc, onDismiss = { popup = null }, onSkip = { popupSkipToday(pc, session); popup = null }, onLink = { openLink(it, "") }) }

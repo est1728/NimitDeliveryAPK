@@ -172,7 +172,7 @@ fun NotifPermissionOnce() {
 }
 
 @Composable
-fun SidebarNotifRow() {
+fun SidebarNotifRow(compact: Boolean = false) {
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(1200); tick++ } }   // รีเฟรชสถานะหลังกลับมาจากหน้าตั้งค่าเครื่อง
@@ -192,6 +192,18 @@ fun SidebarNotifRow() {
         val act = ctx.findActivity()
         val canAsk = Build.VERSION.SDK_INT >= 33 && (act?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true || !ctx.prefs().getBoolean("notifAsked", false))
         if (canAsk) launcher.launch(Manifest.permission.POST_NOTIFICATIONS) else ctx.openNotifSettings()
+    }
+    if (compact) {
+        // ในเมนูหยดน้ำ: แถวเดียว ไอคอน + ชื่อ + สวิตช์
+        Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PathIcon(DropIc.BELL, DropInk, 18.dp, stroke = true)
+            Spacer(Modifier.width(10.dp))
+            Text("แจ้งเตือน", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DropInk, maxLines = 1, modifier = Modifier.weight(1f))
+            Box(Modifier.width(36.dp).height(24.dp), contentAlignment = Alignment.Center) {
+                Switch(checked = on, onCheckedChange = { toggle(it) }, modifier = Modifier.requiredSize(52.dp, 32.dp).scale(0.7f), colors = SwitchDefaults.colors(checkedTrackColor = N.B600, checkedThumbColor = Color.White))
+            }
+        }
+        return
     }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
