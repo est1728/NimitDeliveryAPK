@@ -555,7 +555,8 @@ fun AdminCreateOrderScreen(store: AdminOrdersStore, onBack: () -> Unit, onCreate
                             contentAlignment = Alignment.Center
                         ) { Text("ยืนยันเมนู", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
                     }
-                }
+                },
+                minBodyHeight = 440.dp // ให้กล่องสูงคงที่ ไม่ยุบตามจำนวนเมนูที่ค้นเจอ
             ) {
                 // เมนูชั่วคราว
                 Box(
@@ -986,7 +987,7 @@ private fun CMsg(text: String) {
 
 // แผ่นเลื่อนขึ้นจากด้านล่าง (ใช้ทำทั้งเลือกร้าน/เมนู/ลูกค้า/ตัวเลือก)
 @Composable
-private fun CSheet(title: String, onClose: () -> Unit, footer: (@Composable () -> Unit)?, content: @Composable () -> Unit) {
+private fun CSheet(title: String, onClose: () -> Unit, footer: (@Composable () -> Unit)?, minBodyHeight: androidx.compose.ui.unit.Dp = 0.dp, content: @Composable () -> Unit) {
     Box(
         Modifier.fillMaxSize().background(Color(0x80000000))
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onClose() },
@@ -1004,7 +1005,7 @@ private fun CSheet(title: String, onClose: () -> Unit, footer: (@Composable () -
                 }
             }
             HorizontalDivider(color = CLine)
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Column(Modifier.weight(1f, fill = false).heightIn(min = minBodyHeight).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
                 content()
             }
             if (footer != null) {
