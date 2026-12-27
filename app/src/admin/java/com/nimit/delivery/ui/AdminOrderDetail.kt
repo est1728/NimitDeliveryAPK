@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.nimit.delivery.data.ADMIN_STATUS_TH
 import com.nimit.delivery.data.AdminOrd
@@ -59,10 +60,15 @@ import com.nimit.delivery.data.AdminOrderApi
 import com.nimit.delivery.data.AdminOrderEdit
 import com.nimit.delivery.data.AdminRider
 import com.nimit.delivery.data.adminErrorText
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 private val DGreen = Color(0xFF16A34A)
 private val DGreenL = Color(0xFFDCFCE7)
@@ -110,6 +116,38 @@ private fun dMap(ctx: Context, lat: Double?, lng: Double?, addr: String) {
 private fun dMoney(n: Double): String = "฿" + Math.round(n)
 
 private fun dNum(m: Map<*, *>?, k: String): Double? = (m?.get(k) as? Number)?.toDouble()
+
+// ===== ขอตำแหน่งลูกค้าทาง SMS (ออเดอร์ที่ลูกค้าโทรสั่ง) =====
+// เซิร์ฟเวอร์สร้างลิงก์ใช้ครั้งเดียว (6 ชม.) ลูกค้ากดอนุญาตแล้วพิกัดถูกเขียนลง customer.lat/lng ของออเดอร์นี้ → ปุ่ม "นำทาง" และไรเดอร์ใช้ได้ทันที
+private const val LOC_API = "https://nimitdelivery.vercel.app/api/location-request"
+
+private suspend fun dCreateLocLink(orderDocId: String): String? = withContext(Dispatchers.IO) {
+    try {
+        val c = URL(LOC_API).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"; c.connectTimeout = 10000; c.readTimeout = 15000
+            c.setRequestProperty("Content-Type", "application/json"); c.doOutput = true
+            c.outputStream.use { it.write(JSONObject().put("action", "create").put("orderId", orderDocId).toString().toByteArray()) }
+            val code = c.responseCode
+            val text = (if (code >= 400) c.errorStream else c.inputStream)?.bufferedReader()?.readText().orEmpty()
+            val j = JSONObject(text)
+            if (j.optBoolean("ok")) j.optString("url").ifEmpty { null } else null
+        } finally { c.disconnect() }
+    } catch (e: Exception) { null }
+}
+
+// เปิดหน้า SMS พร้อมข้อความ (ส่งอัตโนมัติไม่ได้ แอดมินต้องกดส่งเอง)
+private fun dSms(ctx: Context, phone: String, text: String) {
+    try {
+        ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + phone)).putExtra("sms_body", text))
+    } catch (e: Exception) { dToast(ctx, "เปิดแอป SMS ไม่ได้") }
+}
+
+private fun dLocAgo(ts: Timestamp?): String {
+    if (ts == null) return ""
+    val min = Math.max(0L, (System.currentTimeMillis() - ts.toDate().time) / 60000L)
+    return if (min < 1) " · เมื่อสักครู่" else if (min < 60) " · " + min + " นาทีที่แล้ว" else " · " + (min / 60) + " ชม.ที่แล้ว"
+}
 
 private fun dItems(o: AdminOrd): List<Map<*, *>> = (o.d["items"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
 
@@ -256,6 +294,13 @@ fun AdminOrderDetailScreen(orderId: String, onBack: () -> Unit, onChat: () -> Un
                 rows.add(DR("ชื่อ", o.cust("name").ifEmpty { "-" }))
                 rows.add(DR("โทร", o.cust("phone").ifEmpty { "-" }))
                 rows.add(DR("ที่จัดส่ง", o.cust("address").ifEmpty { "-" }))
+                val locM = o.d["customerLoc"] as? Map<*, *>
+                val locLat = dNum(locM, "lat")
+                val locLng = dNum(locM, "lng")
+                if (locLat != null && locLng != null) {
+                    val accTxt = dNum(locM, "acc")?.let { " · ±" + Math.round(it) + " ม." } ?: ""
+                    rows.add(DR("พิกัดที่ลูกค้าส่ง", String.format(Locale.US, "%.5f, %.5f", locLat, locLng) + accTxt + dLocAgo(locM?.get("at") as? Timestamp), DGreen, DGreen))
+                }
                 rows.add(DR("สั่งสำเร็จ", stats?.let { it.first.toString() + " ครั้ง" } ?: "...", DGreen, DGreen))
                 rows.add(DR("ยกเลิก", stats?.let { it.second.toString() + " ครั้ง" } ?: "...", DRed, DRed))
                 DRows(rows, true)
@@ -263,6 +308,11 @@ fun AdminOrderDetailScreen(orderId: String, onBack: () -> Unit, onChat: () -> Un
                     DAct("โทร", Modifier.weight(1f), false) { dDial(ctx, o.cust("phone")) }
                     DAct(if (chatUnread > 0) "แชท (" + chatUnread + ")" else "แชท", Modifier.weight(1f), true) { onChat() }
                     DAct("นำทาง", Modifier.weight(1f), false) { dMap(ctx, dNum(cm, "lat"), dNum(cm, "lng"), o.cust("address")) }
+                }
+                if (!finished) {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        DAct("ขอตำแหน่งจากลูกค้า (ส่ง SMS)", Modifier.weight(1f), false) { editKind = "reqloc" }
+                    }
                 }
             }
 
@@ -464,6 +514,34 @@ fun AdminOrderDetailScreen(orderId: String, onBack: () -> Unit, onChat: () -> Un
             }
         )
     }
+    if (editKind == "reqloc") {
+        DEditDialog(
+            "ขอตำแหน่งลูกค้า", listOf("ส่งไปที่เบอร์"),
+            listOf(o.cust("phone")), listOf(KeyboardType.Phone),
+            confirmText = "สร้างลิงก์และเปิด SMS",
+            extra = {
+                Text("ส่งลิงก์ให้ลูกค้ากดอนุญาตตำแหน่ง พิกัดจะขึ้นในออเดอร์นี้ทันที ระบบจะเปิดหน้า SMS พร้อมข้อความให้ กดส่งเอง", fontSize = 12.sp, color = C.Subtext)
+            },
+            onDismiss = { editKind = "" },
+            onSave = { v ->
+                val ph = v[0].filter { it.isDigit() || it == '+' }
+                if (ph.length < 9 || ph.length > 13) {
+                    dToast(ctx, "กรุณากรอกเบอร์โทรให้ถูกต้อง")
+                } else {
+                    editKind = ""
+                    scope.launch {
+                        val url = dCreateLocLink(orderId)
+                        if (url == null) {
+                            dToast(ctx, "สร้างลิงก์ไม่สำเร็จ (ออเดอร์อาจจบงานแล้ว หรือเน็ตมีปัญหา)")
+                        } else {
+                            val no = o.orderId
+                            dSms(ctx, ph, "Nimit Delivery ขอตำแหน่งของคุณเพื่อจัดส่งออเดอร์" + (if (no.isNotEmpty()) " " + no else "") + " กรุณากดลิงก์แล้วกดอนุญาต: " + url)
+                        }
+                    }
+                }
+            }
+        )
+    }
     if (editKind == "cus") {
         DEditDialog(
             "แก้ไขข้อมูลลูกค้า", listOf("ชื่อ", "เบอร์โทร", "ที่อยู่จัดส่ง"),
@@ -559,7 +637,8 @@ private fun DEditDialog(
     types: List<KeyboardType>,
     onDismiss: () -> Unit,
     onSave: (List<String>) -> Unit,
-    extra: (@Composable () -> Unit)? = null
+    extra: (@Composable () -> Unit)? = null,
+    confirmText: String = "บันทึก"
 ) {
     val values = remember { mutableStateListOf<String>().apply { addAll(initial) } }
     AlertDialog(
@@ -578,7 +657,7 @@ private fun DEditDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(values.toList()) }) { Text("บันทึก") } },
+        confirmButton = { TextButton(onClick = { onSave(values.toList()) }) { Text(confirmText) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("ปิด") } }
     )
 }
