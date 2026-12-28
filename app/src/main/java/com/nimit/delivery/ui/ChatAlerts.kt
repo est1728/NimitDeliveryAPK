@@ -215,7 +215,7 @@ class ChatWatcher(private val ctx: Context, private val role: String, private va
                 if (ChatAlerts.viewingChat == id) return@launch
                 val type: String = m.getString("type") ?: "text"
                 val text: String = when (type) {
-                    "image" -> "ส่งรูปภาพ"
+                    "image" -> if (m.getBoolean("sticker") == true) "ส่งสติกเกอร์" else "ส่งรูปภาพ"
                     "audio" -> "ส่งข้อความเสียง"
                     else -> m.getString("content") ?: ""
                 }

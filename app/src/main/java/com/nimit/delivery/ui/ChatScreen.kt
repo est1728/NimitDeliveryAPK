@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -90,9 +92,14 @@ private const val IC_SEND = "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"
 private const val IC_CLOSE = "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
 private const val IC_PLAY = "M8 5v14l11-7z"
 private const val IC_PAUSE = "M6 19h4V5H6v14zm8-14v14h4V5h-4z"
+private const val IC_SMILE = "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z"
 private const val IC_CHAT = "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"
 
-private class ChatMsg(val id: String, val sender: String, val senderName: String, val type: String, val content: String, val ms: Long, val wave: List<Int> = emptyList())
+private class ChatMsg(val id: String, val sender: String, val senderName: String, val type: String, val content: String, val ms: Long, val wave: List<Int> = emptyList(), val sticker: Boolean = false)
+
+// สติกเกอร์มาสคอต (ไฟล์อยู่บนเว็บ /stickers/nimit-XX.webp) — แอดมิน/ไรเดอร์ส่งได้ ส่งเป็น type=image + sticker=true (แอปเก่ายังเห็นเป็นรูป)
+private val CH_STICKERS = (1..32).map { "$CH_WEB_BASE/stickers/nimit-%02d.webp".format(it) }
+private fun isStickerUrl(u: String) = u.startsWith("$CH_WEB_BASE/stickers/nimit-") && u.endsWith(".webp")
 
 private fun roleLabel(r: String) = when (r) { "customer" -> "ลูกค้า"; "rider" -> "ไรเดอร์"; "admin" -> "แอดมิน"; else -> r }
 private fun dateStr(ms: Long): String { val c = Calendar.getInstance().apply { timeInMillis = ms }; return "%d %s %02d".format(c.get(Calendar.DAY_OF_MONTH), CH_MON[c.get(Calendar.MONTH)], (c.get(Calendar.YEAR) + 543) % 100) }
@@ -199,6 +206,8 @@ fun ChatScreen(orderId: String, role: String, onBack: () -> Unit) {
     var pendingImg by remember { mutableStateOf<String?>(null) }
     var pendingAudio by remember { mutableStateOf<Triple<File, Int, List<Int>>?>(null) }
     var recording by remember { mutableStateOf(false) }
+    var showStickers by remember { mutableStateOf(false) }
+    val canSticker = role == "admin" || role == "rider"
     var recSec by remember { mutableIntStateOf(0) }
     var amps by remember { mutableStateOf<List<Float>>(emptyList()) }
     val waveAll = remember { mutableListOf<Float>() }
@@ -234,7 +243,7 @@ fun ChatScreen(orderId: String, role: String, onBack: () -> Unit) {
             msgs = snap?.documents?.map { d ->
                 ChatMsg(d.id, d.getString("sender").orEmpty(), d.getString("senderName").orEmpty(), d.getString("type") ?: "text", d.getString("content").orEmpty(),
                     d.getTimestamp("timestamp", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: System.currentTimeMillis(),
-                    (d.get("waveform") as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList())
+                    (d.get("waveform") as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList(), d.getBoolean("sticker") == true)
             } ?: emptyList()
             loaded = true; markRead()
         }
@@ -271,10 +280,10 @@ fun ChatScreen(orderId: String, role: String, onBack: () -> Unit) {
         if (orderId.isEmpty() || orderId == "undefined" || orderId == "unknown") { Toast.makeText(ctx, "ไม่พบรหัสออเดอร์ กรุณาเข้าจากหน้าออเดอร์", Toast.LENGTH_SHORT).show(); return }
         try {
             db.collection("chats").document(orderId).collection("messages").add(mapOf("sender" to role, "senderName" to myName, "type" to type, "content" to content, "timestamp" to FieldValue.serverTimestamp(), "readBy" to listOf(role)) + extra).await()
-            val upd = mutableMapOf<String, Any>("lastMessage" to (if (type == "text") content else "[$type]"), "lastTime" to FieldValue.serverTimestamp())
+            val upd = mutableMapOf<String, Any>("lastMessage" to (if (type == "text") content else if (extra["sticker"] == true) "[สติกเกอร์]" else "[$type]"), "lastTime" to FieldValue.serverTimestamp())
             listOf("customer", "rider", "admin").forEach { r -> if (r != role) upd["unread_$r"] = FieldValue.increment(1) }
             db.collection("chats").document(orderId).set(upd, SetOptions.merge()).await()
-            notifyOther(if (type == "text") content else "ส่ง" + (if (type == "image") "รูปภาพ" else "เสียง"))
+            notifyOther(if (type == "text") content else if (extra["sticker"] == true) "ส่งสติกเกอร์" else "ส่ง" + (if (type == "image") "รูปภาพ" else "เสียง"))
         } catch (e: Exception) { Toast.makeText(ctx, "ส่งไม่สำเร็จ: ${e.message}", Toast.LENGTH_LONG).show() }
     }
 
@@ -359,9 +368,10 @@ fun ChatScreen(orderId: String, role: String, onBack: () -> Unit) {
                                 val shape = if (me) RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
                                 val bg = if (me) CH_P else if (admin) Color(0xFF7C3AED) else Color.White   // ตรงตาม CSS เดิม: ข้อความของแอดมินพื้นม่วง
                                 val fg = if (me) Color.White else CH_T
-                                Box(Modifier.widthIn(max = maxBubble).then(if (!me && !admin) Modifier.shadow(2.dp, shape) else Modifier).clip(shape).background(bg).padding(horizontal = 13.dp, vertical = 10.dp)) {
+                                val stk = m.type == "image" && m.sticker && isStickerUrl(m.content)
+                                Box(if (stk) Modifier.widthIn(max = maxBubble) else Modifier.widthIn(max = maxBubble).then(if (!me && !admin) Modifier.shadow(2.dp, shape) else Modifier).clip(shape).background(bg).padding(horizontal = 13.dp, vertical = 10.dp)) {
                                     when (m.type) {
-                                        "image" -> ChatImg(m.content, Modifier.clickable { viewImg = m.content })
+                                        "image" -> if (stk) AsyncImage(m.content, null, contentScale = ContentScale.Fit, modifier = Modifier.size(128.dp).clickable { viewImg = m.content }) else ChatImg(m.content, Modifier.clickable { viewImg = m.content })
                                         "audio" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 2.dp)) {
                                             val playing = player.playingId == m.id
                                             Box(Modifier.size(32.dp).clip(CircleShape).background(if (me) Color.White.copy(alpha = 0.3f) else CH_P).clickable { player.playData(m.id, m.content) }, contentAlignment = Alignment.Center) { PathIcon(if (playing) IC_PAUSE else IC_PLAY, Color.White, 14.dp) }
@@ -408,12 +418,26 @@ fun ChatScreen(orderId: String, role: String, onBack: () -> Unit) {
             Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0xFFE2E8F0)).clickable { player.stop(); pendingImg = null; pendingAudio = null }, contentAlignment = Alignment.Center) { PathIcon(IC_CLOSE, CH_S, 14.dp) }
             Box(Modifier.height(38.dp).clip(RoundedCornerShape(20.dp)).background(CH_P).clickable { scope.launch { sendPending() } }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) { Text("ส่ง", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White) }
         }
+        // ── sticker panel ──
+        if (showStickers && canSticker) Column(Modifier.fillMaxWidth().background(Color(0xFFF1F5F9)).heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            CH_STICKERS.chunked(4).forEach { rowItems ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    rowItems.forEach { u ->
+                        Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { showStickers = false; scope.launch { sendMessage("image", u, mapOf("sticker" to true)) } }.padding(4.dp)) {
+                            AsyncImage(u, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                    repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
         // ── input-area ──
         Column(Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding().padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)) {
             Row(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(36.dp).clip(CircleShape).clickable { openCamera() }, contentAlignment = Alignment.Center) { PathIcon(IC_CAMERA, CH_S, 20.dp) }
                 Box(Modifier.size(36.dp).clip(CircleShape).clickable { pickImage.launch("image/*") }, contentAlignment = Alignment.Center) { PathIcon(IC_IMAGE, CH_S, 20.dp) }
                 Box(Modifier.size(36.dp).clip(CircleShape).clickable(enabled = !recording) { startRec() }, contentAlignment = Alignment.Center) { PathIcon(IC_MIC, CH_S, 20.dp) }
+                if (canSticker) Box(Modifier.size(36.dp).clip(CircleShape).background(if (showStickers) Color(0xFFDBEAFE) else Color.Transparent).clickable { showStickers = !showStickers }, contentAlignment = Alignment.Center) { PathIcon(IC_SMILE, CH_S, 20.dp) }
             }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.weight(1f).heightIn(min = 42.dp, max = 120.dp).clip(RoundedCornerShape(22.dp)).background(CH_G).padding(horizontal = 14.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
