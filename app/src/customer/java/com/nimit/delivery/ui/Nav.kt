@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -17,6 +19,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.navArgument
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.nimit.delivery.data.Session
 import org.json.JSONObject
@@ -35,6 +38,7 @@ fun NimitNav() {
     fun toShops() {
         val r = session.loginReturnRoute
         session.loginReturnRoute = null
+        CustomerFcm.register(ctx)   // ล็อกอินแล้ว: ลงทะเบียนเครื่องนี้รับแจ้งเตือนสถานะออเดอร์
         nav.navigate(r ?: "shops") { popUpTo("login") { inclusive = true } }
     }
 
@@ -47,6 +51,20 @@ fun NimitNav() {
     }
 
     UpdatePrompt()
+
+    // เปิดแอปแล้วลงทะเบียนเครื่องรับ push (ถ้าล็อกอินอยู่) + นำทางตามแบนเนอร์/แจ้งเตือนที่แตะ
+    LaunchedEffect(Unit) { CustomerFcm.register(ctx) }
+    val openReq = CustomerPush.openRequest.value
+    val curEntry by nav.currentBackStackEntryAsState()
+    LaunchedEffect(openReq, curEntry) {
+        val req = openReq ?: return@LaunchedEffect
+        if (curEntry == null) return@LaunchedEffect
+        CustomerPush.openRequest.value = null
+        if (session.customerPhone.isNullOrEmpty()) return@LaunchedEffect   // ยังไม่ล็อกอิน
+        val (id, chat) = req
+        if (chat) { session.chatOrderId = id; nav.navigate("chat") }
+        else if (!(curEntry?.destination?.route == "track/{orderId}" && curEntry?.arguments?.getString("orderId") == id)) nav.navigate("track/$id")
+    }
 
     NavHost(
         nav, startDestination = startRoute,
@@ -92,7 +110,7 @@ fun NimitNav() {
                 session,
                 onOpenShop = { id, name -> session.selectedShopId = id; session.selectedShopName = name; nav.navigate("menu/$id") },
                 onNavigate = { if (it == "__reload") nav.navigate("shops") { popUpTo("shops") { inclusive = true } } else nav.navigate(it) },
-                onLogout = { session.logout(); nav.navigate("login") { popUpTo(0) } }
+                onLogout = { CustomerFcm.unregister(ctx, session.customerPhone.orEmpty()); session.logout(); nav.navigate("login") { popUpTo(0) } }
             )
         }
         menuRoute(session, nav)

@@ -80,6 +80,7 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.4.0"))
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-auth")
+    "customerImplementation"("com.google.firebase:firebase-messaging")
     "shopImplementation"("com.google.firebase:firebase-messaging")
     "adminImplementation"("com.google.firebase:firebase-messaging")
     "riderImplementation"("com.google.firebase:firebase-messaging")
